@@ -82,6 +82,18 @@ Noor 410 'research scientist'";
 }
 
 #[test]
+fn filters_rows_using_double_quoted_string_literals() {
+    let result = run_script(
+        r#"@0 ~ "-" && @4 > 100 ?-> { $print @8 }"#,
+        "-rw-r--r-- 1 owner group 4900 Ara 22 18:54 Cargo.lock\n\
+drwxr-xr-x 1 owner group   80 Ara 22 18:54 .",
+    )
+    .expect("script is valid");
+
+    assert_eq!(result.output, vec!["Cargo.lock"]);
+}
+
+#[test]
 fn runs_a_filter_with_custom_delimiter_and_short_arrow() {
     let result = run_script_with_delimiter("#1 > 100 -> { $print #0 }", "Ada,50\nLin,150", ',')
         .expect("script and input are valid");

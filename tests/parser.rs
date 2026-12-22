@@ -1,4 +1,7 @@
-use kum::{Sections, line_parser, section_parser};
+use kum::{
+    Sections, Statement, StatementKind, StatementParseError, line_parser, section_parser,
+    statement_parser,
+};
 
 #[test]
 fn parses_single_loop_stage() {
@@ -90,4 +93,111 @@ fn a_single_semicolon_separates_lines_not_stages() {
     assert_eq!(sections.begin, None);
     assert_eq!(sections.loop_, vec!["a = 1", "b = 2"]);
     assert_eq!(sections.end, None);
+}
+
+#[test]
+fn parses_if_with_else() {
+    assert_eq!(
+        statement_parser("#1 > 400 ?-> { $print #0 } -> { $print 'other' }"),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition: "#1 > 400".to_owned(),
+            then_branch: vec!["$print #0".to_owned()],
+            else_branch: Some(vec!["$print 'other'".to_owned()]),
+        })
+    );
+}
+
+#[test]
+fn parses_not_if_without_else() {
+    assert_eq!(
+        statement_parser("ready !?-> { $print 'not ready' }"),
+        Ok(Statement {
+            kind: StatementKind::NotIf,
+            condition: "ready".to_owned(),
+            then_branch: vec!["$print 'not ready'".to_owned()],
+            else_branch: None,
+        })
+    );
+}
+
+#[test]
+fn parses_false_branch_with_not_arrow() {
+    assert_eq!(
+        statement_parser("ready !-> { $print 'not ready' }"),
+        Ok(Statement {
+            kind: StatementKind::NotIf,
+            condition: "ready".to_owned(),
+            then_branch: vec!["$print 'not ready'".to_owned()],
+            else_branch: None,
+        })
+    );
+}
+
+#[test]
+fn parses_if_with_not_arrow_else_branch() {
+    assert_eq!(
+        statement_parser("ready ?-> { proceed } !-> { wait }"),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition: "ready".to_owned(),
+            then_branch: vec!["proceed".to_owned()],
+            else_branch: Some(vec!["wait".to_owned()]),
+        })
+    );
+}
+
+#[test]
+fn parses_not_if_with_else() {
+    assert_eq!(
+        statement_parser("hazır !?-> { wait } -> { proceed }"),
+        Ok(Statement {
+            kind: StatementKind::NotIf,
+            condition: "hazır".to_owned(),
+            then_branch: vec!["wait".to_owned()],
+            else_branch: Some(vec!["proceed".to_owned()]),
+        })
+    );
+}
+
+#[test]
+fn parses_nested_blocks_and_splits_their_processes() {
+    assert_eq!(
+        statement_parser("ready ?-> { a = 1; nested ?-> { b = 2; c = 3 } }"),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition: "ready".to_owned(),
+            then_branch: vec!["a = 1".to_owned(), "nested ?-> { b = 2; c = 3 }".to_owned(),],
+            else_branch: None,
+        })
+    );
+}
+
+#[test]
+fn ignores_conditional_tokens_inside_strings() {
+    assert_eq!(
+        statement_parser("message = '?->' ?-> { $print '->' }"),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition: "message = '?->'".to_owned(),
+            then_branch: vec!["$print '->'".to_owned()],
+            else_branch: None,
+        })
+    );
+}
+
+#[test]
+fn reports_malformed_conditionals() {
+    assert_eq!(
+        statement_parser("ready ?-> { work"),
+        Err(StatementParseError::UnclosedBlock)
+    );
+    assert_eq!(
+        statement_parser("ready ?-> { work } trailing"),
+        Err(StatementParseError::UnexpectedTrailingInput)
+    );
+    assert_eq!(
+        statement_parser("?-> { work }"),
+        Err(StatementParseError::EmptyCondition)
+    );
 }

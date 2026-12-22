@@ -2,4 +2,7 @@
 
 pub mod parser;
 
-pub use parser::{Sections, line_parser, section_parser};
+pub use parser::{
+    Sections, Statement, StatementKind, StatementParseError, line_parser, section_parser,
+    statement_parser,
+};

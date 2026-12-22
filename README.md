@@ -10,7 +10,7 @@ arithmetic.
 
 - Three-stage execution model separated by `;;` (start / loop / end)
 - Line-based statement execution (separated by `;`)
-- Conditional statements (`?->`, `!?->`) and `{ ... }` blocks
+- Conditional statements (`?->`, `!->`, `!?->`) and `{ ... }` blocks
 - Arithmetic, comparison, logical, and text operators
 - Column access via `#0`, `#1`, ..., row reference via `@`
 - `$`-prefixed function calls (`$print`, ...)
@@ -45,7 +45,7 @@ If `;;` appears inside a string (`'...'`), it is not treated as a stage separato
 | Equality | `== !=` | numeric + textual |
 | Text containment | `~` (contains), `!~` (does not contain) | textual only |
 | Logical | `&& \|\| !` | |
-| Conditional | `?->` (if), `!?->` (not-if) | `{ ... }` block body |
+| Conditional | `?->` (if), `!->` (if false), `!?->` (not-if) | `{ ... }` block body |
 
 ### Strings
 Single quotes: `'hello'`. All characters inside a string (operators, `;;`, `;`,
@@ -68,7 +68,7 @@ Parser layers (added incrementally):
 
 1. **Section parser** — splits into stages by `;;` (string-aware)
 2. **Line parser** — splits each stage into lines by `;` (`{}` and string-aware)
-3. **Statement parser** — parses if/else blocks (planned)
+3. **Statement parser** — parses if/not-if blocks and optional else blocks
 4. **Expression parser** — resolves operators and precedence (planned)
 5. **Evaluator** — evaluates expressions (planned)
 
@@ -80,6 +80,21 @@ use kum::{line_parser, section_parser, Sections};
 let lines = line_parser("a = 1; b = 2");
 let sections: Sections = section_parser("start;;loop;;end");
 ```
+
+Conditional statements can be parsed with `statement_parser`:
+
+```rust
+use kum::{statement_parser, StatementKind};
+
+let statement = statement_parser("#1 > 400 ?-> { $print #0 } -> { $print 'other' }")?;
+assert_eq!(statement.kind, StatementKind::If);
+```
+
+`?->` runs the first block when the condition is true, while `!->` or `!?->`
+runs it when the condition is false. Use `condition ?-> { ... } !-> { ... }`
+for true/false branches; `->` is also accepted as an alias for the false
+branch. The parser preserves the condition expression as text and splits each
+process block into statements.
 
 `Sections` has public `begin`, `loop_`, and `end` fields. `None` means an
 optional stage does not exist; `Some(vec![])` means it exists but is empty.
@@ -95,7 +110,7 @@ optional stage does not exist; `Some(vec![])` means it exists but is empty.
 
 - [ ] Section parser (;; splitting)
 - [ ] Line parser (; splitting)
-- [ ] Statement parser (if/else)
+- [x] Statement parser (if/not-if/else)
 - [ ] Expression parser (operators, precedence)
 - [ ] Evaluator
 - [ ] Functions ($print, ...)

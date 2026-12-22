@@ -96,6 +96,14 @@ fn parses_expression_operands_unary_ops_and_parentheses() {
         })
     );
     assert_eq!(
+        expression_parser(r#""a;;b" ~ ';;'"#),
+        Ok(Expression::Binary {
+            operator: BinaryOperator::Contains,
+            left: Box::new(Expression::String("a;;b".to_owned())),
+            right: Box::new(Expression::String(";;".to_owned())),
+        })
+    );
+    assert_eq!(
         expression_parser("true && @ != false"),
         Ok(Expression::Binary {
             operator: BinaryOperator::And,
@@ -186,6 +194,10 @@ fn preserves_stage_separators_inside_strings() {
     assert_eq!(sections.begin, Some(vec!["x = 'a;;b'".to_owned()]));
     assert_eq!(sections.loop_, vec!["y = 'c;;d'"]);
     assert_eq!(sections.end, Some(vec!["$print x".to_owned()]));
+
+    let sections = section_parser(r#"$print "a;;b" ;; $print "c;;d""#);
+    assert_eq!(sections.loop_, vec![r#"$print "a;;b""#.to_owned()]);
+    assert_eq!(sections.end, Some(vec![r#"$print "c;;d""#.to_owned()]));
 }
 
 #[test]
@@ -218,6 +230,13 @@ fn line_parser_splits_only_outside_strings_and_braces() {
         vec![
             "#1 > 0 ?-> { message = 'inside; string'; other = 2 }",
             "$print 'a;b'"
+        ]
+    );
+    assert_eq!(
+        line_parser(r#"$print "inside; string"; $print 'next'"#),
+        vec![
+            r#"$print "inside; string""#.to_owned(),
+            "$print 'next'".to_owned()
         ]
     );
 }
@@ -325,6 +344,15 @@ fn ignores_conditional_tokens_inside_strings() {
             kind: StatementKind::If,
             condition: "message = '?->'".to_owned(),
             then_branch: vec!["$print '->'".to_owned()],
+            else_branch: None,
+        })
+    );
+    assert_eq!(
+        statement_parser(r#"message = "?->" ?-> { $print "->" }"#),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition: r#"message = "?->""#.to_owned(),
+            then_branch: vec![r#"$print "->""#.to_owned()],
             else_branch: None,
         })
     );

@@ -13,9 +13,9 @@ pub struct Sections {
 
 /// Parses a script into begin, loop, and end stages.
 ///
-/// The `;;` stage separator is ignored inside single-quoted strings. A single
-/// stage is interpreted as the loop; two stages as loop and end; and three or
-/// more stages as begin, loop, and end. Any stages after the third are ignored.
+/// The `;;` stage separator is ignored inside quoted strings. A single stage
+/// is interpreted as the loop; two stages as loop and end; and three or more
+/// stages as begin, loop, and end. Any stages after the third are ignored.
 ///
 /// An empty input has no stages.
 pub fn section_parser(all_sections: &str) -> Sections {
@@ -52,21 +52,21 @@ fn split_stages(source: &str) -> Vec<String> {
 
     let mut parts = Vec::new();
     let mut current = String::new();
-    let mut in_string = false;
+    let mut quote = None;
     let mut characters = source.chars().peekable();
 
     while let Some(character) = characters.next() {
         current.push(character);
 
-        if in_string {
-            if character == '\'' {
-                in_string = false;
+        if let Some(quote_character) = quote {
+            if character == quote_character {
+                quote = None;
             }
             continue;
         }
 
-        if character == '\'' {
-            in_string = true;
+        if character == '\'' || character == '"' {
+            quote = Some(character);
         } else if character == ';' && characters.peek() == Some(&';') {
             current.pop();
             parts.push(std::mem::take(&mut current));

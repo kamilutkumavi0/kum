@@ -132,10 +132,11 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
             continue;
         }
 
-        if character == '\'' {
+        if character == '\'' || character == '"' {
+            let quote = character;
             cursor += 1;
             let string_start = cursor;
-            while cursor < source.len() && !source[cursor..].starts_with('\'') {
+            while cursor < source.len() && !source[cursor..].starts_with(quote) {
                 let character = source[cursor..]
                     .chars()
                     .next()

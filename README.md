@@ -37,7 +37,7 @@ Code is split into stages by `;;`:
 - `loop;;end` → no start
 - `loop` → loop only
 
-If `;;` appears inside a string (`'...'`), it is not treated as a stage separator.
+If `;;` appears inside a quoted string, it is not treated as a stage separator.
 
 ### Operators
 
@@ -52,8 +52,8 @@ If `;;` appears inside a string (`'...'`), it is not treated as a stage separato
 | Conditional | `?->` (if true), `!->` (if false) | `{ ... }` block body |
 
 ### Strings
-Single quotes: `'hello'`. All characters inside a string (operators, `;;`, `;`,
-`#`, `@`) are treated as raw data.
+Single or double quotes: `'hello'` or `"hello"`. All characters inside a
+string (operators, `;;`, `;`, `#`, `@`) are treated as raw data.
 
 ### Functions
 Called with a `$` prefix: `$print @0`. Use `@n` to access field `n` of the

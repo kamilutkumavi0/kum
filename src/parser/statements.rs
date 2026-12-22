@@ -76,15 +76,18 @@ pub fn statement_parser(source: &str) -> Result<Statement, StatementParseError> 
 fn find_conditional_operator(source: &str) -> Option<(usize, usize, StatementKind)> {
     let bytes = source.as_bytes();
     let mut index = 0;
-    let mut in_string = false;
+    let mut quote = None;
 
     while index < bytes.len() {
-        if bytes[index] == b'\'' {
-            in_string = !in_string;
+        if let Some(quote_character) = quote {
+            if bytes[index] == quote_character {
+                quote = None;
+            }
             index += 1;
             continue;
         }
-        if in_string {
+        if bytes[index] == b'\'' || bytes[index] == b'"' {
+            quote = Some(bytes[index]);
             index += 1;
             continue;
         }
@@ -115,15 +118,16 @@ fn parse_block(source: &str, cursor: &mut usize) -> Result<Vec<String>, Statemen
 
     let block_start = *cursor + 1;
     let mut depth = 1usize;
-    let mut in_string = false;
+    let mut quote = None;
     let mut index = block_start;
     let bytes = source.as_bytes();
 
     while index < bytes.len() {
         match bytes[index] {
-            b'\'' => in_string = !in_string,
-            b'{' if !in_string => depth += 1,
-            b'}' if !in_string => {
+            b'\'' | b'"' if quote.is_none() => quote = Some(bytes[index]),
+            character if quote == Some(character) => quote = None,
+            b'{' if quote.is_none() => depth += 1,
+            b'}' if quote.is_none() => {
                 depth -= 1;
                 if depth == 0 {
                     let statements = line_parser(&source[block_start..index]);

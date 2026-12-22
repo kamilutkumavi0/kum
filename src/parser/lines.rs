@@ -4,21 +4,21 @@
 pub fn line_parser(section: &str) -> Vec<String> {
     let mut lines = Vec::new();
     let mut current = String::new();
-    let mut in_string = false;
+    let mut quote = None;
     let mut brace_depth = 0usize;
 
     for character in section.chars() {
-        if in_string {
+        if let Some(quote_character) = quote {
             current.push(character);
-            if character == '\'' {
-                in_string = false;
+            if character == quote_character {
+                quote = None;
             }
             continue;
         }
 
         match character {
-            '\'' => {
-                in_string = true;
+            '\'' | '"' => {
+                quote = Some(character);
                 current.push(character);
             }
             '{' => {

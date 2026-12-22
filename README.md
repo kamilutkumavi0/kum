@@ -12,19 +12,23 @@ arithmetic.
 - Line-based statement execution (separated by `;`)
 - Conditional statements (`?->`, `!->`) and `{ ... }` blocks
 - Arithmetic, comparison, logical, and text operators
-- Column access via `#0`, `#1`, ..., row reference via `@`
+- Column access via `@0`, `@1`, ..., row reference via `@`
 - `$`-prefixed function calls (`$print`, ...)
 - Silent empty return on undefined values (script-language behavior)
 
 ### Column Access
-Fields of a table row are accessed via `#n`:
+Fields of a table row are accessed via `@n` (zero-based):
 
 | Token | Meaning  |
 |-------|----------|
-| `#0`  | name     |
-| `#1`  | number   |
-| `#2`  | description |
+| `@0`  | name     |
+| `@1`  | number   |
+| `@2`  | description |
 | `@`   | whole row (row reference) |
+| `@4`  | fifth field of the current row (zero-based index) |
+
+The older `#n` column syntax remains supported. A saved row can be accessed
+with `variable@n`, for example `saved = @; $print saved@1`.
 
 ### Stages
 Code is split into stages by `;;`:
@@ -52,14 +56,23 @@ Single quotes: `'hello'`. All characters inside a string (operators, `;;`, `;`,
 `#`, `@`) are treated as raw data.
 
 ### Functions
-Called with a `$` prefix: `$print #0`
+Called with a `$` prefix: `$print @0`. Use `@n` to access field `n` of the
+current row, or assign `@` to a variable to keep the whole row for later access
+with `variable@n`.
 
 ## Command-line usage
 
 Pipe rows to `kum` and provide the script as an argument:
 
 ```sh
-printf 'Ada 50\nLin 150\n' | kum '#1 > 100 -> { $print #0 }'
+printf 'Ada 50\nLin 150\n' | kum '@1 > 100 -> { $print @0 }'
+```
+
+Use single quotes around scripts containing `$` so the shell does not expand
+`$print` as a shell variable:
+
+```sh
+ls -la | kum '$print @4'
 ```
 
 You can also provide the script with `--script` (or `-e`) and select a
@@ -67,16 +80,16 @@ single-character field delimiter with `--delimiter` (or `-d`). Whitespace is
 the default delimiter:
 
 ```sh
-printf 'Ada,50\nLin,150\n' | kum --delimiter ',' --script '#1 > 100 -> { $print #0 }'
+printf 'Ada,50\nLin,150\n' | kum --delimiter ',' --script '@1 > 100 -> { $print @0 }'
 ```
 
 ## Examples
 
 Print the name of rows whose number is greater than 400:
-`#1 > 400 ?-> { $print #0 }`
+`@1 > 400 ?-> { $print @0 }`
 
 Find the name of the row with the largest number:
-`biggest = 0 ;; #1 > biggest ?-> { biggest = #1; output = @ } ;; $print output#0`
+`biggest = 0 ;; @1 > biggest ?-> { biggest = @1; output = @ } ;; $print output@0`
 
 ## Architecture
 
@@ -102,7 +115,7 @@ Expressions can be parsed independently into an `Expression` tree:
 ```rust
 use kum::{BinaryOperator, Expression, expression_parser};
 
-let expression = expression_parser("#1 > 400 && name ~ 'kum'")?;
+let expression = expression_parser("@1 > 400 && name ~ 'kum'")?;
 assert!(matches!(
     expression,
     Expression::Binary {
@@ -125,7 +138,7 @@ use kum::{parse_input, run_script};
 let rows = parse_input("Ada 320\nLin 510")?;
 assert_eq!(rows.rows.len(), 2);
 
-let result = run_script("#1 > 400 ?-> { $print #0 }", "Ada 320\nLin 510")?;
+let result = run_script("@1 > 400 ?-> { $print @0 }", "Ada 320\nLin 510")?;
 assert_eq!(result.output, vec!["Lin"]);
 ```
 
@@ -133,7 +146,7 @@ Expression precedence from highest to lowest is unary (`!`, `-`, `+`),
 multiplication/division/modulo, addition/subtraction, ordered comparisons and
 containment, equality, `&&`, then `||`. Parentheses override precedence.
 Operators at the same level group left-to-right. String, number, boolean,
-identifier, column (`#n`), and row (`@`) operands are preserved in the parsed
+identifier, column (`@n`), and row (`@`) operands are preserved in the parsed
 tree. Input columns that look numeric or boolean are converted to those types
 when evaluated; other columns remain strings.
 
@@ -142,7 +155,7 @@ Conditional statements can be parsed with `statement_parser`:
 ```rust
 use kum::{statement_parser, StatementKind};
 
-let statement = statement_parser("#1 > 400 ?-> { $print #0 } -> { $print 'other' }")?;
+let statement = statement_parser("@1 > 400 ?-> { $print @0 } -> { $print 'other' }")?;
 assert_eq!(statement.kind, StatementKind::If);
 ```
 

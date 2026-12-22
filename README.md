@@ -54,6 +54,22 @@ Single quotes: `'hello'`. All characters inside a string (operators, `;;`, `;`,
 ### Functions
 Called with a `$` prefix: `$print #0`
 
+## Command-line usage
+
+Pipe rows to `kum` and provide the script as an argument:
+
+```sh
+printf 'Ada 50\nLin 150\n' | kum '#1 > 100 -> { $print #0 }'
+```
+
+You can also provide the script with `--script` (or `-e`) and select a
+single-character field delimiter with `--delimiter` (or `-d`). Whitespace is
+the default delimiter:
+
+```sh
+printf 'Ada,50\nLin,150\n' | kum --delimiter ',' --script '#1 > 100 -> { $print #0 }'
+```
+
 ## Examples
 
 Print the name of rows whose number is greater than 400:
@@ -96,11 +112,12 @@ assert!(matches!(
 ));
 ```
 
-The `input` module parses one whitespace-delimited record per line. Quote fields
-containing spaces with single or double quotes. The evaluator supports arithmetic,
-comparisons, logical and containment operators, variables, columns, and row
-field access. `run_script` runs begin/loop/end stages and supports assignments,
-conditionals, and `$print`:
+The `input` module parses one whitespace-delimited record per line by default;
+`parse_input_with_delimiter` and `run_script_with_delimiter` accept an alternate
+single-character delimiter. Quote fields containing spaces with single or double
+quotes. The evaluator supports arithmetic, comparisons, logical and containment
+operators, variables, columns, and row field access. `run_script` runs
+begin/loop/end stages and supports assignments, conditionals, and `$print`:
 
 ```rust
 use kum::{parse_input, run_script};

@@ -4,8 +4,10 @@ pub mod evaluator;
 pub mod input;
 pub mod parser;
 
-pub use evaluator::{EvaluationError, ExecutionResult, Value, evaluate, run_script};
-pub use input::{InputParseError, InputTable, parse_input};
+pub use evaluator::{
+    EvaluationError, ExecutionResult, Value, evaluate, run_script, run_script_with_delimiter,
+};
+pub use input::{InputParseError, InputTable, parse_input, parse_input_with_delimiter};
 pub use parser::{
     BinaryOperator, Expression, ExpressionParseError, Sections, Statement, StatementKind,
     StatementParseError, UnaryOperator, expression_parser, line_parser, section_parser,

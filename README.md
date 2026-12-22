@@ -183,5 +183,3 @@ optional stage does not exist; `Some(vec![])` means it exists but is empty.
 - [x] Expression parser (operators, precedence)
 - [x] Evaluator (expressions, assignments, conditionals, and `$print`)
 - [ ] Functions ($print, ...)
-- [ ] Else mechanism
-- [ ] Syntax highlighting

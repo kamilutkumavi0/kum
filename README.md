@@ -1,2 +1,108 @@
 # kum
-Pattern-directed text processing engine.
+
+A line-based, awk-inspired small scripting language. It aims to provide readable
+syntax for looping over table/row data, conditional statements, and simple
+arithmetic.
+
+> Status: In development. Parser layers are being added incrementally.
+
+## Planned Features
+
+- Three-stage execution model separated by `;;` (start / loop / end)
+- Line-based statement execution (separated by `;`)
+- Conditional statements (`?->`, `!?->`) and `{ ... }` blocks
+- Arithmetic, comparison, logical, and text operators
+- Column access via `#0`, `#1`, ..., row reference via `@`
+- `$`-prefixed function calls (`$print`, ...)
+- Silent empty return on undefined values (script-language behavior)
+
+## Syntax (Planned)
+
+### Comments
+Lines starting with `//` are comments and are not executed.
+
+### Column Access
+Fields of a table row are accessed via `#n`:
+
+| Token | Meaning  |
+|-------|----------|
+| `#0`  | name     |
+| `#1`  | number   |
+| `#2`  | description |
+| `@`   | whole row (row reference) |
+
+### Stages
+Code is split into stages by `;;`:
+
+- `start;;loop;;end` → three stages
+- `loop;;end` → no start
+- `loop` → loop only
+
+If `;;` appears inside a string (`'...'`), it is not treated as a stage separator.
+
+### Operators
+
+| Category | Operators | Note |
+|----------|-----------|------|
+| Assignment | `=` | variable definition |
+| Arithmetic | `+ - / * %` | |
+| Comparison | `> < >= <=` | numeric only |
+| Equality | `== !=` | numeric + textual |
+| Text containment | `~` (contains), `!~` (does not contain) | textual only |
+| Logical | `&& \|\| !` | |
+| Conditional | `?->` (if), `!?->` (not-if) | `{ ... }` block body |
+
+### Strings
+Single quotes: `'hello'`. All characters inside a string (operators, `;;`, `;`,
+`#`, `@`) are treated as raw data.
+
+### Functions
+Called with a `$` prefix: `$print #0`
+
+## Examples
+
+Print the name of rows whose number is greater than 400:
+`#1 > 400 ?-> { $print #0 }`
+
+Find the name of the row with the largest number:
+`biggest = 0 ;; #1 > biggest ?-> { biggest = #1; output = @ } ;; $print output#0`
+
+## Architecture
+
+Parser layers (added incrementally):
+
+1. **Section parser** — splits into stages by `;;` (string-aware)
+2. **Line parser** — splits each stage into lines by `;` (`{}` and string-aware)
+3. **Statement parser** — parses if/else blocks (planned)
+4. **Expression parser** — resolves operators and precedence (planned)
+5. **Evaluator** — evaluates expressions (planned)
+
+### Data Structures
+
+```rust
+struct Sections {
+    begin: Option<Vec<String>>,
+    loop_: Vec<String>,
+    end: Option<Vec<String>>,
+}
+```
+None → that stage does not exist. Some(vec![]) → the stage exists but is empty.
+
+## Design Decisions
+
+- **Single string-protection rule**: inside `'...'`, no operator is special.
+- **Undefined behavior**: undefined values do not error; they silently return empty/Null.
+- **`!?` = not-if**, not else. The else mechanism has not been designed yet.
+- **`$` prefix** separates functions from variables.
+
+## Roadmap
+
+- [ ] Section parser (;; splitting)
+- [ ] Line parser (; splitting)
+- [ ] Statement parser (if/else)
+- [ ] Expression parser (operators, precedence)
+- [ ] Evaluator
+- [ ] Functions ($print, ...)
+- [ ] Else mechanism
+- [ ] Syntax highlighting
+Let me know if you want any section expanded or removed.

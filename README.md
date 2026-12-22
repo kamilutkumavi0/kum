@@ -10,7 +10,7 @@ arithmetic.
 
 - Three-stage execution model separated by `;;` (start / loop / end)
 - Line-based statement execution (separated by `;`)
-- Conditional statements (`?->`, `!->`, `!?->`) and `{ ... }` blocks
+- Conditional statements (`?->`, `!->`) and `{ ... }` blocks
 - Arithmetic, comparison, logical, and text operators
 - Column access via `#0`, `#1`, ..., row reference via `@`
 - `$`-prefixed function calls (`$print`, ...)
@@ -45,7 +45,7 @@ If `;;` appears inside a string (`'...'`), it is not treated as a stage separato
 | Equality | `== !=` | numeric + textual |
 | Text containment | `~` (contains), `!~` (does not contain) | textual only |
 | Logical | `&& \|\| !` | |
-| Conditional | `?->` (if), `!->` (if false), `!?->` (not-if) | `{ ... }` block body |
+| Conditional | `?->` (if true), `!->` (if false) | `{ ... }` block body |
 
 ### Strings
 Single quotes: `'hello'`. All characters inside a string (operators, `;;`, `;`,
@@ -90,11 +90,11 @@ let statement = statement_parser("#1 > 400 ?-> { $print #0 } -> { $print 'other'
 assert_eq!(statement.kind, StatementKind::If);
 ```
 
-`?->` runs the first block when the condition is true, while `!->` or `!?->`
-runs it when the condition is false. Use `condition ?-> { ... } !-> { ... }`
-for true/false branches; `->` is also accepted as an alias for the false
-branch. The parser preserves the condition expression as text and splits each
-process block into statements.
+`?->` runs the first block when the condition is true, while `!->` runs it
+when the condition is false. Use `condition ?-> { ... } !-> { ... }` for
+true/false branches; `->` is also accepted as an alias for the false branch.
+The parser preserves the condition expression as text and splits each process
+block into statements.
 
 `Sections` has public `begin`, `loop_`, and `end` fields. `None` means an
 optional stage does not exist; `Some(vec![])` means it exists but is empty.
@@ -103,7 +103,7 @@ optional stage does not exist; `Some(vec![])` means it exists but is empty.
 
 - **Single string-protection rule**: inside `'...'`, no operator is special.
 - **Undefined behavior**: undefined values do not error; they silently return empty/Null.
-- **`!?` = not-if**, not else. The else mechanism has not been designed yet.
+- **`!->` = not-if**; `!?->` is not supported.
 - **`$` prefix** separates functions from variables.
 
 ## Roadmap

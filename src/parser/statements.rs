@@ -15,7 +15,7 @@ pub struct Statement {
     pub kind: StatementKind,
     /// The condition expression, preserved for the expression parser/evaluator.
     pub condition: String,
-    /// Statements in the conditional block (`?->`, `!?->`, or `!->`).
+    /// Statements in the conditional block (`?->` or `!->`).
     pub then_branch: Vec<String>,
     /// Statements in the optional `->` block.
     pub else_branch: Option<Vec<String>>,
@@ -34,10 +34,11 @@ pub enum StatementParseError {
 /// Parses one conditional statement.
 ///
 /// Supported forms are `condition ?-> { process }` and
-/// `condition ?-> { process } !-> { otherwise }`. The `!?->` and `!->`
-/// operators run their first block when the condition is false. An optional
-/// `!->` block after `?->` runs when the condition is false; `->` is also
-/// accepted as an alias for that else block. Expressions are preserved as text.
+/// `condition ?-> { process } !-> { otherwise }`. The `?->` operator runs its
+/// first block when the condition is true; `!->` runs its first block when the
+/// condition is false. An optional `!->` block after `?->` runs when the
+/// condition is false; `->` is also accepted as an alias for that else block.
+/// Expressions are preserved as text.
 pub fn statement_parser(source: &str) -> Result<Statement, StatementParseError> {
     let (operator_index, operator_len, kind) =
         find_conditional_operator(source).ok_or(StatementParseError::MissingConditionalOperator)?;
@@ -89,7 +90,8 @@ fn find_conditional_operator(source: &str) -> Option<(usize, usize, StatementKin
             continue;
         }
         if bytes[index..].starts_with(b"!?->") {
-            return Some((index, 4, StatementKind::NotIf));
+            index += 4;
+            continue;
         }
         if bytes[index..].starts_with(b"!->") {
             return Some((index, 3, StatementKind::NotIf));

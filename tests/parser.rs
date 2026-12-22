@@ -111,19 +111,6 @@ fn parses_if_with_else() {
 #[test]
 fn parses_not_if_without_else() {
     assert_eq!(
-        statement_parser("ready !?-> { $print 'not ready' }"),
-        Ok(Statement {
-            kind: StatementKind::NotIf,
-            condition: "ready".to_owned(),
-            then_branch: vec!["$print 'not ready'".to_owned()],
-            else_branch: None,
-        })
-    );
-}
-
-#[test]
-fn parses_false_branch_with_not_arrow() {
-    assert_eq!(
         statement_parser("ready !-> { $print 'not ready' }"),
         Ok(Statement {
             kind: StatementKind::NotIf,
@@ -150,7 +137,7 @@ fn parses_if_with_not_arrow_else_branch() {
 #[test]
 fn parses_not_if_with_else() {
     assert_eq!(
-        statement_parser("hazır !?-> { wait } -> { proceed }"),
+        statement_parser("hazır !-> { wait } -> { proceed }"),
         Ok(Statement {
             kind: StatementKind::NotIf,
             condition: "hazır".to_owned(),
@@ -199,5 +186,9 @@ fn reports_malformed_conditionals() {
     assert_eq!(
         statement_parser("?-> { work }"),
         Err(StatementParseError::EmptyCondition)
+    );
+    assert_eq!(
+        statement_parser("ready !?-> { work }"),
+        Err(StatementParseError::MissingConditionalOperator)
     );
 }

@@ -1,0 +1,333 @@
+use std::collections::HashMap;
+
+use crate::{
+    input::{InputParseError, parse_input},
+    parser::{
+        BinaryOperator, Expression, ExpressionParseError, StatementKind, StatementParseError,
+        UnaryOperator, expression_parser, section_parser, statement_parser,
+    },
+};
+
+/// A runtime value produced by expression evaluation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Number(f64),
+    String(String),
+    Boolean(bool),
+    Row(Vec<Value>),
+    Null,
+}
+
+impl std::fmt::Display for Value {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Number(number) => write!(formatter, "{number}"),
+            Self::String(string) => formatter.write_str(string),
+            Self::Boolean(boolean) => write!(formatter, "{boolean}"),
+            Self::Row(fields) => {
+                for (index, field) in fields.iter().enumerate() {
+                    if index > 0 {
+                        formatter.write_str(" ")?;
+                    }
+                    write!(formatter, "{field}")?;
+                }
+                Ok(())
+            }
+            Self::Null => Ok(()),
+        }
+    }
+}
+
+/// Errors returned while evaluating expressions or executing a script.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EvaluationError {
+    Parse(ExpressionParseError),
+    Input(InputParseError),
+    Statement(StatementParseError),
+    TypeMismatch,
+    DivisionByZero,
+    ModuloByZero,
+    InvalidAssignment,
+    UnsupportedCommand(String),
+}
+
+/// The output captured from a script's `$print` calls.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ExecutionResult {
+    pub output: Vec<String>,
+}
+
+/// Evaluates an expression against one row of input fields.
+pub fn evaluate(source: &str, row: &[String]) -> Result<Value, EvaluationError> {
+    let expression = expression_parser(source).map_err(EvaluationError::Parse)?;
+    let values = row
+        .iter()
+        .map(|field| value_from_input(field))
+        .collect::<Vec<_>>();
+    evaluate_tree(&expression, &values, &HashMap::new())
+}
+
+/// Executes a script for an input table and returns its printed output.
+///
+/// The begin stage runs once, the loop stage runs once per input row, and the
+/// end stage runs once after all rows. Supported statements are assignments,
+/// conditionals, and `$print expression`.
+pub fn run_script(script: &str, input: &str) -> Result<ExecutionResult, EvaluationError> {
+    let table = parse_input(input).map_err(EvaluationError::Input)?;
+    let sections = section_parser(script);
+    let mut interpreter = Interpreter {
+        variables: HashMap::new(),
+        output: Vec::new(),
+    };
+    let empty_row = Vec::new();
+
+    if let Some(begin) = sections.begin {
+        for line in &begin {
+            interpreter.execute_line(line, &empty_row)?;
+        }
+    }
+    for row in &table.rows {
+        let values = row
+            .iter()
+            .map(|field| value_from_input(field))
+            .collect::<Vec<_>>();
+        for line in &sections.loop_ {
+            interpreter.execute_line(line, &values)?;
+        }
+    }
+    if let Some(end) = sections.end {
+        for line in &end {
+            interpreter.execute_line(line, &empty_row)?;
+        }
+    }
+
+    Ok(ExecutionResult {
+        output: interpreter.output,
+    })
+}
+
+struct Interpreter {
+    variables: HashMap<String, Value>,
+    output: Vec<String>,
+}
+
+impl Interpreter {
+    fn execute_line(&mut self, line: &str, row: &[Value]) -> Result<(), EvaluationError> {
+        match statement_parser(line) {
+            Ok(statement) => {
+                let condition = evaluate_tree(
+                    &expression_parser(&statement.condition).map_err(EvaluationError::Parse)?,
+                    row,
+                    &self.variables,
+                )?;
+                let condition = as_boolean(condition)?;
+                let run_then = match statement.kind {
+                    StatementKind::If => condition,
+                    StatementKind::NotIf => !condition,
+                };
+                let branch = if run_then {
+                    &statement.then_branch
+                } else if let Some(else_branch) = &statement.else_branch {
+                    else_branch
+                } else {
+                    return Ok(());
+                };
+                for branch_line in branch {
+                    self.execute_line(branch_line, row)?;
+                }
+                Ok(())
+            }
+            Err(StatementParseError::MissingConditionalOperator) => self.execute_command(line, row),
+            Err(error) => Err(EvaluationError::Statement(error)),
+        }
+    }
+
+    fn execute_command(&mut self, line: &str, row: &[Value]) -> Result<(), EvaluationError> {
+        if let Some(expression) = line.strip_prefix("$print")
+            && (expression.is_empty() || expression.chars().next().is_some_and(char::is_whitespace))
+        {
+            let value = self.evaluate_source(expression.trim(), row)?;
+            self.output.push(value.to_string());
+            return Ok(());
+        }
+
+        if let Some(index) = assignment_index(line) {
+            let name = line[..index].trim();
+            if !valid_identifier(name) {
+                return Err(EvaluationError::InvalidAssignment);
+            }
+            let value = self.evaluate_source(line[index + 1..].trim(), row)?;
+            self.variables.insert(name.to_owned(), value);
+            return Ok(());
+        }
+
+        Err(EvaluationError::UnsupportedCommand(line.to_owned()))
+    }
+
+    fn evaluate_source(&self, source: &str, row: &[Value]) -> Result<Value, EvaluationError> {
+        let expression = expression_parser(source).map_err(EvaluationError::Parse)?;
+        evaluate_tree(&expression, row, &self.variables)
+    }
+}
+
+fn assignment_index(source: &str) -> Option<usize> {
+    let bytes = source.as_bytes();
+    let mut cursor = 0;
+    let mut in_string = false;
+    while cursor < bytes.len() {
+        if bytes[cursor] == b'\'' {
+            in_string = !in_string;
+            cursor += 1;
+            continue;
+        }
+        if !in_string
+            && bytes[cursor] == b'='
+            && bytes.get(cursor.wrapping_sub(1)) != Some(&b'=')
+            && bytes.get(cursor + 1) != Some(&b'=')
+        {
+            return Some(cursor);
+        }
+        cursor += 1;
+    }
+    None
+}
+
+fn valid_identifier(name: &str) -> bool {
+    let mut characters = name.chars();
+    characters
+        .next()
+        .is_some_and(|first| first == '_' || first.is_alphabetic())
+        && characters.all(|character| character == '_' || character.is_alphanumeric())
+}
+
+fn value_from_input(field: &str) -> Value {
+    if field == "true" {
+        Value::Boolean(true)
+    } else if field == "false" {
+        Value::Boolean(false)
+    } else if let Ok(number) = field.parse::<f64>() {
+        Value::Number(number)
+    } else {
+        Value::String(field.to_owned())
+    }
+}
+
+fn evaluate_tree(
+    expression: &Expression,
+    row: &[Value],
+    variables: &HashMap<String, Value>,
+) -> Result<Value, EvaluationError> {
+    match expression {
+        Expression::Number(number) => number
+            .parse::<f64>()
+            .map(Value::Number)
+            .map_err(|_| EvaluationError::TypeMismatch),
+        Expression::String(string) => Ok(Value::String(string.clone())),
+        Expression::Boolean(boolean) => Ok(Value::Boolean(*boolean)),
+        Expression::Identifier(identifier) => {
+            Ok(variables.get(identifier).cloned().unwrap_or(Value::Null))
+        }
+        Expression::Column(column) => Ok(row.get(*column).cloned().unwrap_or(Value::Null)),
+        Expression::FieldAccess { target, column } => {
+            let target = evaluate_tree(target, row, variables)?;
+            match target {
+                Value::Row(fields) => Ok(fields.get(*column).cloned().unwrap_or(Value::Null)),
+                _ => Ok(Value::Null),
+            }
+        }
+        Expression::Row => Ok(Value::Row(row.to_vec())),
+        Expression::Unary { operator, operand } => {
+            let operand = evaluate_tree(operand, row, variables)?;
+            match (operator, operand) {
+                (UnaryOperator::Not, Value::Boolean(value)) => Ok(Value::Boolean(!value)),
+                (UnaryOperator::Negate, Value::Number(value)) => Ok(Value::Number(-value)),
+                (UnaryOperator::Positive, Value::Number(value)) => Ok(Value::Number(value)),
+                _ => Err(EvaluationError::TypeMismatch),
+            }
+        }
+        Expression::Binary {
+            operator: BinaryOperator::And,
+            left,
+            right,
+        } => {
+            let left = as_boolean(evaluate_tree(left, row, variables)?)?;
+            if !left {
+                return Ok(Value::Boolean(false));
+            }
+            Ok(Value::Boolean(as_boolean(evaluate_tree(
+                right, row, variables,
+            )?)?))
+        }
+        Expression::Binary {
+            operator: BinaryOperator::Or,
+            left,
+            right,
+        } => {
+            let left = as_boolean(evaluate_tree(left, row, variables)?)?;
+            if left {
+                return Ok(Value::Boolean(true));
+            }
+            Ok(Value::Boolean(as_boolean(evaluate_tree(
+                right, row, variables,
+            )?)?))
+        }
+        Expression::Binary {
+            operator,
+            left,
+            right,
+        } => {
+            let left = evaluate_tree(left, row, variables)?;
+            let right = evaluate_tree(right, row, variables)?;
+            evaluate_binary(*operator, left, right)
+        }
+    }
+}
+
+fn evaluate_binary(
+    operator: BinaryOperator,
+    left: Value,
+    right: Value,
+) -> Result<Value, EvaluationError> {
+    use BinaryOperator as Op;
+    match (operator, left, right) {
+        (Op::Add, Value::Number(left), Value::Number(right)) => Ok(Value::Number(left + right)),
+        (Op::Subtract, Value::Number(left), Value::Number(right)) => {
+            Ok(Value::Number(left - right))
+        }
+        (Op::Multiply, Value::Number(left), Value::Number(right)) => {
+            Ok(Value::Number(left * right))
+        }
+        (Op::Divide, Value::Number(_), Value::Number(0.0)) => Err(EvaluationError::DivisionByZero),
+        (Op::Divide, Value::Number(left), Value::Number(right)) => Ok(Value::Number(left / right)),
+        (Op::Modulo, Value::Number(_), Value::Number(0.0)) => Err(EvaluationError::ModuloByZero),
+        (Op::Modulo, Value::Number(left), Value::Number(right)) => Ok(Value::Number(left % right)),
+        (Op::GreaterThan, Value::Number(left), Value::Number(right)) => {
+            Ok(Value::Boolean(left > right))
+        }
+        (Op::GreaterThanOrEqual, Value::Number(left), Value::Number(right)) => {
+            Ok(Value::Boolean(left >= right))
+        }
+        (Op::LessThan, Value::Number(left), Value::Number(right)) => {
+            Ok(Value::Boolean(left < right))
+        }
+        (Op::LessThanOrEqual, Value::Number(left), Value::Number(right)) => {
+            Ok(Value::Boolean(left <= right))
+        }
+        (Op::Equal, left, right) => Ok(Value::Boolean(left == right)),
+        (Op::NotEqual, left, right) => Ok(Value::Boolean(left != right)),
+        (Op::Contains, Value::String(left), Value::String(right)) => {
+            Ok(Value::Boolean(left.contains(&right)))
+        }
+        (Op::DoesNotContain, Value::String(left), Value::String(right)) => {
+            Ok(Value::Boolean(!left.contains(&right)))
+        }
+        _ => Err(EvaluationError::TypeMismatch),
+    }
+}
+
+fn as_boolean(value: Value) -> Result<bool, EvaluationError> {
+    match value {
+        Value::Boolean(value) => Ok(value),
+        _ => Err(EvaluationError::TypeMismatch),
+    }
+}

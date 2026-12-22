@@ -1,7 +1,137 @@
 use kum::{
-    Sections, Statement, StatementKind, StatementParseError, line_parser, section_parser,
+    BinaryOperator, Expression, ExpressionParseError, Sections, Statement, StatementKind,
+    StatementParseError, UnaryOperator, expression_parser, line_parser, section_parser,
     statement_parser,
 };
+
+#[test]
+fn parses_expressions_with_operator_precedence() {
+    assert_eq!(
+        expression_parser("1 + 2 * 3"),
+        Ok(Expression::Binary {
+            operator: BinaryOperator::Add,
+            left: Box::new(Expression::Number("1".to_owned())),
+            right: Box::new(Expression::Binary {
+                operator: BinaryOperator::Multiply,
+                left: Box::new(Expression::Number("2".to_owned())),
+                right: Box::new(Expression::Number("3".to_owned())),
+            }),
+        })
+    );
+    assert_eq!(
+        expression_parser("a || b && c == d > e"),
+        Ok(Expression::Binary {
+            operator: BinaryOperator::Or,
+            left: Box::new(Expression::Identifier("a".to_owned())),
+            right: Box::new(Expression::Binary {
+                operator: BinaryOperator::And,
+                left: Box::new(Expression::Identifier("b".to_owned())),
+                right: Box::new(Expression::Binary {
+                    operator: BinaryOperator::Equal,
+                    left: Box::new(Expression::Identifier("c".to_owned())),
+                    right: Box::new(Expression::Binary {
+                        operator: BinaryOperator::GreaterThan,
+                        left: Box::new(Expression::Identifier("d".to_owned())),
+                        right: Box::new(Expression::Identifier("e".to_owned())),
+                    }),
+                }),
+            }),
+        })
+    );
+}
+
+#[test]
+fn parses_each_supported_binary_operator() {
+    for (source, operator) in [
+        ("a + b", BinaryOperator::Add),
+        ("a - b", BinaryOperator::Subtract),
+        ("a * b", BinaryOperator::Multiply),
+        ("a / b", BinaryOperator::Divide),
+        ("a % b", BinaryOperator::Modulo),
+        ("a > b", BinaryOperator::GreaterThan),
+        ("a >= b", BinaryOperator::GreaterThanOrEqual),
+        ("a < b", BinaryOperator::LessThan),
+        ("a <= b", BinaryOperator::LessThanOrEqual),
+        ("a == b", BinaryOperator::Equal),
+        ("a != b", BinaryOperator::NotEqual),
+        ("a ~ b", BinaryOperator::Contains),
+        ("a !~ b", BinaryOperator::DoesNotContain),
+        ("a && b", BinaryOperator::And),
+        ("a || b", BinaryOperator::Or),
+    ] {
+        assert_eq!(
+            expression_parser(source),
+            Ok(Expression::Binary {
+                operator,
+                left: Box::new(Expression::Identifier("a".to_owned())),
+                right: Box::new(Expression::Identifier("b".to_owned())),
+            }),
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn parses_expression_operands_unary_ops_and_parentheses() {
+    assert_eq!(
+        expression_parser("!(#1 + -2)"),
+        Ok(Expression::Unary {
+            operator: UnaryOperator::Not,
+            operand: Box::new(Expression::Binary {
+                operator: BinaryOperator::Add,
+                left: Box::new(Expression::Column(1)),
+                right: Box::new(Expression::Unary {
+                    operator: UnaryOperator::Negate,
+                    operand: Box::new(Expression::Number("2".to_owned())),
+                }),
+            }),
+        })
+    );
+    assert_eq!(
+        expression_parser("'ğüşiöç' ~ message"),
+        Ok(Expression::Binary {
+            operator: BinaryOperator::Contains,
+            left: Box::new(Expression::String("ğüşiöç".to_owned())),
+            right: Box::new(Expression::Identifier("message".to_owned())),
+        })
+    );
+    assert_eq!(
+        expression_parser("true && @ != false"),
+        Ok(Expression::Binary {
+            operator: BinaryOperator::And,
+            left: Box::new(Expression::Boolean(true)),
+            right: Box::new(Expression::Binary {
+                operator: BinaryOperator::NotEqual,
+                left: Box::new(Expression::Row),
+                right: Box::new(Expression::Boolean(false)),
+            }),
+        })
+    );
+}
+
+#[test]
+fn rejects_malformed_expressions() {
+    assert_eq!(
+        expression_parser(""),
+        Err(ExpressionParseError::EmptyExpression)
+    );
+    assert_eq!(
+        expression_parser("'unterminated"),
+        Err(ExpressionParseError::UnterminatedString)
+    );
+    assert_eq!(
+        expression_parser("1 +"),
+        Err(ExpressionParseError::ExpectedExpression)
+    );
+    assert_eq!(
+        expression_parser("(1 + 2"),
+        Err(ExpressionParseError::UnclosedParenthesis)
+    );
+    assert_eq!(
+        expression_parser("1 = 2"),
+        Err(ExpressionParseError::UnexpectedCharacter('='))
+    );
+}
 
 #[test]
 fn parses_single_loop_stage() {

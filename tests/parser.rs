@@ -107,6 +107,20 @@ fn parses_expression_operands_unary_ops_and_parentheses() {
             }),
         })
     );
+    assert_eq!(
+        expression_parser("@4"),
+        Ok(Expression::FieldAccess {
+            target: Box::new(Expression::Row),
+            column: 4,
+        })
+    );
+    assert_eq!(
+        expression_parser("saved@1"),
+        Ok(Expression::FieldAccess {
+            target: Box::new(Expression::Identifier("saved".to_owned())),
+            column: 1,
+        })
+    );
 }
 
 #[test]

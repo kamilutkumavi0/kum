@@ -100,6 +100,14 @@ fn runs_begin_loop_end_stages_with_variables_and_row_fields() {
 }
 
 #[test]
+fn accesses_columns_through_the_current_or_saved_row_reference() {
+    let result =
+        run_script("saved = @; $print @4; $print saved@1", "a b c d e").expect("script is valid");
+
+    assert_eq!(result.output, vec!["e", "b"]);
+}
+
+#[test]
 fn cli_reads_piped_input_and_accepts_script_and_delimiter_flags() {
     use std::{
         io::Write,

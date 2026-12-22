@@ -235,6 +235,21 @@ fn classify_atom(atom: &str) -> Token {
     if atom == "@" {
         return Token::Row;
     }
+    if let Some(column) = atom
+        .strip_prefix('@')
+        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|digits| digits.parse().ok())
+    {
+        return Token::FieldAccess("@".to_owned(), column);
+    }
+    if let Some((target, digits)) = atom.rsplit_once('@')
+        && !target.is_empty()
+        && !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+        && let Ok(column) = digits.parse()
+    {
+        return Token::FieldAccess(target.to_owned(), column);
+    }
     if let Some((target, digits)) = atom.rsplit_once('#')
         && !target.is_empty()
         && !digits.is_empty()
@@ -321,7 +336,11 @@ impl Parser {
             Token::Identifier(identifier) => Ok(Expression::Identifier(identifier)),
             Token::Column(column) => Ok(Expression::Column(column)),
             Token::FieldAccess(target, column) => Ok(Expression::FieldAccess {
-                target: Box::new(Expression::Identifier(target)),
+                target: Box::new(if target == "@" {
+                    Expression::Row
+                } else {
+                    Expression::Identifier(target)
+                }),
                 column,
             }),
             Token::Row => Ok(Expression::Row),

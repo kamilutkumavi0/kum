@@ -69,8 +69,8 @@ Parser layers (added incrementally):
 1. **Section parser** — splits into stages by `;;` (string-aware)
 2. **Line parser** — splits each stage into lines by `;` (`{}` and string-aware)
 3. **Statement parser** — parses if/not-if blocks and optional else blocks
-4. **Expression parser** — resolves operators and precedence (planned)
-5. **Evaluator** — evaluates expressions (planned)
+4. **Expression parser** — builds expression trees using operator precedence
+5. **Evaluator** — evaluates expressions and runs basic scripts
 
 The current parser API is available from the crate root:
 
@@ -80,6 +80,45 @@ use kum::{line_parser, section_parser, Sections};
 let lines = line_parser("a = 1; b = 2");
 let sections: Sections = section_parser("start;;loop;;end");
 ```
+
+Expressions can be parsed independently into an `Expression` tree:
+
+```rust
+use kum::{BinaryOperator, Expression, expression_parser};
+
+let expression = expression_parser("#1 > 400 && name ~ 'kum'")?;
+assert!(matches!(
+    expression,
+    Expression::Binary {
+        operator: BinaryOperator::And,
+        ..
+    }
+));
+```
+
+The `input` module parses one whitespace-delimited record per line. Quote fields
+containing spaces with single or double quotes. The evaluator supports arithmetic,
+comparisons, logical and containment operators, variables, columns, and row
+field access. `run_script` runs begin/loop/end stages and supports assignments,
+conditionals, and `$print`:
+
+```rust
+use kum::{parse_input, run_script};
+
+let rows = parse_input("Ada 320\nLin 510")?;
+assert_eq!(rows.rows.len(), 2);
+
+let result = run_script("#1 > 400 ?-> { $print #0 }", "Ada 320\nLin 510")?;
+assert_eq!(result.output, vec!["Lin"]);
+```
+
+Expression precedence from highest to lowest is unary (`!`, `-`, `+`),
+multiplication/division/modulo, addition/subtraction, ordered comparisons and
+containment, equality, `&&`, then `||`. Parentheses override precedence.
+Operators at the same level group left-to-right. String, number, boolean,
+identifier, column (`#n`), and row (`@`) operands are preserved in the parsed
+tree. Input columns that look numeric or boolean are converted to those types
+when evaluated; other columns remain strings.
 
 Conditional statements can be parsed with `statement_parser`:
 
@@ -108,11 +147,11 @@ optional stage does not exist; `Some(vec![])` means it exists but is empty.
 
 ## Roadmap
 
-- [ ] Section parser (;; splitting)
-- [ ] Line parser (; splitting)
+- [x] Section parser (;; splitting)
+- [x] Line parser (; splitting)
 - [x] Statement parser (if/not-if/else)
-- [ ] Expression parser (operators, precedence)
-- [ ] Evaluator
+- [x] Expression parser (operators, precedence)
+- [x] Evaluator (expressions, assignments, conditionals, and `$print`)
 - [ ] Functions ($print, ...)
 - [ ] Else mechanism
 - [ ] Syntax highlighting

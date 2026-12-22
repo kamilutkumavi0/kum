@@ -1,0 +1,74 @@
+use kum::{EvaluationError, Value, evaluate, parse_input, run_script};
+
+#[test]
+fn parses_whitespace_rows_and_quoted_fields() {
+    let table = parse_input("Ada 320 'systems engineer'\n\nLin 510 \"data scientist\"\n")
+        .expect("input is valid");
+
+    assert_eq!(
+        table.rows,
+        vec![
+            vec!["Ada", "320", "systems engineer"],
+            vec!["Lin", "510", "data scientist"],
+        ]
+    );
+}
+
+#[test]
+fn reports_unterminated_input_fields_with_line_number() {
+    assert_eq!(
+        parse_input("Ada 320\nLin 'unfinished"),
+        Err(kum::InputParseError::UnterminatedQuote { line: 2 })
+    );
+}
+
+#[test]
+fn evaluates_arithmetic_comparison_logic_and_containment() {
+    assert_eq!(evaluate("2 + 3 * 4", &[]), Ok(Value::Number(14.0)));
+    assert_eq!(evaluate("!false || false", &[]), Ok(Value::Boolean(true)));
+    assert_eq!(evaluate("'kum' ~ 'u'", &[]), Ok(Value::Boolean(true)));
+    assert_eq!(evaluate("'kum' !~ 'x'", &[]), Ok(Value::Boolean(true)));
+    assert_eq!(
+        evaluate("#0 >= 400 && #0 < 600", &["510".to_owned()]),
+        Ok(Value::Boolean(true))
+    );
+}
+
+#[test]
+fn returns_null_for_undefined_variables_or_columns() {
+    assert_eq!(evaluate("unknown", &[]), Ok(Value::Null));
+    assert_eq!(evaluate("#2", &["Ada".to_owned()]), Ok(Value::Null));
+}
+
+#[test]
+fn reports_invalid_arithmetic_and_types() {
+    assert_eq!(evaluate("4 / 0", &[]), Err(EvaluationError::DivisionByZero));
+    assert_eq!(
+        evaluate("'word' * 2", &[]),
+        Err(EvaluationError::TypeMismatch)
+    );
+}
+
+#[test]
+fn runs_the_filter_example_over_five_rows() {
+    let input = "\
+Ada 320 'systems engineer'
+Lin 510 'data scientist'
+Sam 275 'product designer'
+Mina 720 'software engineer'
+Noor 410 'research scientist'";
+
+    let result = run_script("#1 > 400 ?-> { $print #0 }", input).expect("script is valid");
+
+    assert_eq!(result.output, vec!["Lin", "Mina", "Noor"]);
+}
+
+#[test]
+fn runs_begin_loop_end_stages_with_variables_and_row_fields() {
+    let input = "Ada 320\nLin 510\nMina 720";
+    let script = "largest = 0 ;; #1 > largest ?-> { largest = #1; output = @ } ;; $print output#0";
+
+    let result = run_script(script, input).expect("script is valid");
+
+    assert_eq!(result.output, vec!["Mina"]);
+}

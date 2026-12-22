@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    input::{InputParseError, parse_input},
+    input::{InputParseError, parse_input, parse_input_with_delimiter},
     parser::{
         BinaryOperator, Expression, ExpressionParseError, StatementKind, StatementParseError,
         UnaryOperator, expression_parser, section_parser, statement_parser,
@@ -73,7 +73,23 @@ pub fn evaluate(source: &str, row: &[String]) -> Result<Value, EvaluationError> 
 /// end stage runs once after all rows. Supported statements are assignments,
 /// conditionals, and `$print expression`.
 pub fn run_script(script: &str, input: &str) -> Result<ExecutionResult, EvaluationError> {
-    let table = parse_input(input).map_err(EvaluationError::Input)?;
+    run_script_with_input_table(script, parse_input(input).map_err(EvaluationError::Input)?)
+}
+
+/// Executes a script using rows parsed with the supplied field delimiter.
+pub fn run_script_with_delimiter(
+    script: &str,
+    input: &str,
+    delimiter: char,
+) -> Result<ExecutionResult, EvaluationError> {
+    let table = parse_input_with_delimiter(input, delimiter).map_err(EvaluationError::Input)?;
+    run_script_with_input_table(script, table)
+}
+
+fn run_script_with_input_table(
+    script: &str,
+    table: crate::input::InputTable,
+) -> Result<ExecutionResult, EvaluationError> {
     let sections = section_parser(script);
     let mut interpreter = Interpreter {
         variables: HashMap::new(),

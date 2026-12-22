@@ -1,4 +1,7 @@
-use kum::{EvaluationError, Value, evaluate, parse_input, run_script};
+use kum::{
+    EvaluationError, Value, evaluate, parse_input, parse_input_with_delimiter, run_script,
+    run_script_with_delimiter,
+};
 
 #[test]
 fn parses_whitespace_rows_and_quoted_fields() {
@@ -19,6 +22,21 @@ fn reports_unterminated_input_fields_with_line_number() {
     assert_eq!(
         parse_input("Ada 320\nLin 'unfinished"),
         Err(kum::InputParseError::UnterminatedQuote { line: 2 })
+    );
+}
+
+#[test]
+fn parses_custom_delimited_rows_with_quoted_and_empty_fields() {
+    let table =
+        parse_input_with_delimiter("Ada, 320, 'systems engineer'\nLin,,\"data scientist\"", ',')
+            .expect("input is valid");
+
+    assert_eq!(
+        table.rows,
+        vec![
+            vec!["Ada", "320", "systems engineer"],
+            vec!["Lin", "", "data scientist"],
+        ]
     );
 }
 
@@ -64,6 +82,14 @@ Noor 410 'research scientist'";
 }
 
 #[test]
+fn runs_a_filter_with_custom_delimiter_and_short_arrow() {
+    let result = run_script_with_delimiter("#1 > 100 -> { $print #0 }", "Ada,50\nLin,150", ',')
+        .expect("script and input are valid");
+
+    assert_eq!(result.output, vec!["Lin"]);
+}
+
+#[test]
 fn runs_begin_loop_end_stages_with_variables_and_row_fields() {
     let input = "Ada 320\nLin 510\nMina 720";
     let script = "largest = 0 ;; #1 > largest ?-> { largest = #1; output = @ } ;; $print output#0";
@@ -71,4 +97,54 @@ fn runs_begin_loop_end_stages_with_variables_and_row_fields() {
     let result = run_script(script, input).expect("script is valid");
 
     assert_eq!(result.output, vec!["Mina"]);
+}
+
+#[test]
+fn cli_reads_piped_input_and_accepts_script_and_delimiter_flags() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kum"))
+        .args(["--script", "#1 > 100 -> { $print #0 }", "--delimiter", ","])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("CLI starts");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(b"Ada,50\nLin,150\n")
+        .expect("input is written");
+
+    let output = child.wait_with_output().expect("CLI completes");
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"Lin\n");
+}
+
+#[test]
+fn cli_accepts_script_as_a_positional_argument() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kum"))
+        .arg("#1 > 100 -> { $print #0 }")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("CLI starts");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(b"Ada 50\nLin 150\n")
+        .expect("input is written");
+
+    let output = child.wait_with_output().expect("CLI completes");
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"Lin\n");
 }

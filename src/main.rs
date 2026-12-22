@@ -1,26 +1,57 @@
-use kum::{parse_input, run_script};
+use std::{
+    io::{self, Read},
+    process,
+};
 
-const INPUT: &str = "\
-Ada 320 'systems engineer'
-Lin 510 'data scientist'
-Sam 275 'product designer'
-Mina 720 'software engineer'
-Noor 410 'research scientist'
-";
+use clap::{ArgGroup, Parser};
+use kum::{run_script, run_script_with_delimiter};
 
-const SCRIPT: &str = "#1 > 400 ?-> { $print #0 }";
+#[derive(Debug, Parser)]
+#[command(
+    name = "kum",
+    about = "Run a kum script for each row read from standard input.",
+    group(ArgGroup::new("script_input").required(true).args(["script", "script_flag"]))
+)]
+struct Cli {
+    /// Script to execute.
+    #[arg(value_name = "SCRIPT")]
+    script: Option<String>,
+
+    /// Provide the script using a flag instead of a positional argument.
+    #[arg(short = 'e', long = "script", value_name = "SCRIPT")]
+    script_flag: Option<String>,
+
+    /// Field delimiter (defaults to whitespace).
+    #[arg(short, long, value_name = "CHAR", value_parser = clap::value_parser!(char))]
+    delimiter: Option<char>,
+}
 
 fn main() {
-    let table = parse_input(INPUT).expect("the sample input is valid");
-    println!("Input rows (name, number, description):");
-    for row in &table.rows {
-        println!("  {}", row.join(" | "));
+    if let Err(error) = run() {
+        eprintln!("kum: {error}");
+        process::exit(1);
     }
+}
 
-    println!("\nScript: {SCRIPT}");
-    println!("Matching names:");
-    let result = run_script(SCRIPT, INPUT).expect("the sample script is valid");
-    for line in result.output {
-        println!("  {line}");
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+    let script = cli
+        .script
+        .as_deref()
+        .or(cli.script_flag.as_deref())
+        .ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "a script argument is required")
+        })?;
+    let mut input = String::new();
+    io::stdin().read_to_string(&mut input)?;
+
+    let result = match cli.delimiter {
+        Some(delimiter) => run_script_with_delimiter(script, &input, delimiter),
+        None => run_script(script, &input),
     }
+    .map_err(|error| io::Error::other(format!("{error:?}")))?;
+    for line in result.output {
+        println!("{line}");
+    }
+    Ok(())
 }

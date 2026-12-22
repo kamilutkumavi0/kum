@@ -239,6 +239,19 @@ fn parses_if_with_else() {
 }
 
 #[test]
+fn parses_short_true_conditional_arrow() {
+    assert_eq!(
+        statement_parser("ready -> { work }"),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition: "ready".to_owned(),
+            then_branch: vec!["work".to_owned()],
+            else_branch: None,
+        })
+    );
+}
+
+#[test]
 fn parses_not_if_without_else() {
     assert_eq!(
         statement_parser("ready !-> { $print 'not ready' }"),

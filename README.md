@@ -16,11 +16,6 @@ arithmetic.
 - `$`-prefixed function calls (`$print`, ...)
 - Silent empty return on undefined values (script-language behavior)
 
-## Syntax (Planned)
-
-### Comments
-Lines starting with `//` are comments and are not executed.
-
 ### Column Access
 Fields of a table row are accessed via `#n`:
 
@@ -97,8 +92,8 @@ None → that stage does not exist. Some(vec![]) → the stage exists but is emp
 
 ## Roadmap
 
-- [x] Section parser (;; splitting)
-- [x] Line parser (; splitting)
+- [ ] Section parser (;; splitting)
+- [ ] Line parser (; splitting)
 - [ ] Statement parser (if/else)
 - [ ] Expression parser (operators, precedence)
 - [ ] Evaluator

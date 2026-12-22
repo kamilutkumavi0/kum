@@ -72,16 +72,17 @@ Parser layers (added incrementally):
 4. **Expression parser** — resolves operators and precedence (planned)
 5. **Evaluator** — evaluates expressions (planned)
 
-### Data Structures
+The current parser API is available from the crate root:
 
 ```rust
-struct Sections {
-    begin: Option<Vec<String>>,
-    loop_: Vec<String>,
-    end: Option<Vec<String>>,
-}
+use kum::{line_parser, section_parser, Sections};
+
+let lines = line_parser("a = 1; b = 2");
+let sections: Sections = section_parser("start;;loop;;end");
 ```
-None → that stage does not exist. Some(vec![]) → the stage exists but is empty.
+
+`Sections` has public `begin`, `loop_`, and `end` fields. `None` means an
+optional stage does not exist; `Some(vec![])` means it exists but is empty.
 
 ## Design Decisions
 
@@ -100,4 +101,3 @@ None → that stage does not exist. Some(vec![]) → the stage exists but is emp
 - [ ] Functions ($print, ...)
 - [ ] Else mechanism
 - [ ] Syntax highlighting
-Let me know if you want any section expanded or removed.

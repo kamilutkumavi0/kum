@@ -97,8 +97,8 @@ None → that stage does not exist. Some(vec![]) → the stage exists but is emp
 
 ## Roadmap
 
-- [ ] Section parser (;; splitting)
-- [ ] Line parser (; splitting)
+- [x] Section parser (;; splitting)
+- [x] Line parser (; splitting)
 - [ ] Statement parser (if/else)
 - [ ] Expression parser (operators, precedence)
 - [ ] Evaluator

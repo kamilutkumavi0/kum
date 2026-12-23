@@ -39,6 +39,10 @@ Code is split into stages by `;;`:
 - `loop` → loop only
 
 If `;;` appears inside a quoted string, it is not treated as a stage separator.
+With two stages, the first is the loop and the second is the end stage; only
+three or more stages create a begin stage. Stages after the third are ignored.
+The begin and end stages run once even when the input has no rows, while the
+loop runs once per input row.
 
 ### Operators
 
@@ -62,6 +66,37 @@ as raw data inside a string.
 `$print expression` is the only implemented command. Use `@n` to access field
 `n` of the current row, or assign `@` to a variable to keep the whole row for
 later access with `variable@n`.
+
+### Planned Function Calls
+Function calls use parentheses and can be nested, so their returned values can
+be composed inside other calls. These functions are planned, not implemented
+yet:
+
+| Function | Argument | Result |
+|----------|----------|--------|
+| `$len(value)` | One string | Number of Unicode scalar values in the string (not bytes or grapheme clusters) |
+| `$upper(text)` | One string | String converted using Unicode default uppercase mapping |
+| `$lower(text)` | One string | String converted using Unicode default lowercase mapping |
+| `$red(value)` | One printable value | Value rendered in red using ANSI terminal codes |
+| `$green(value)` | One printable value | Value rendered in green using ANSI terminal codes |
+
+Calls return values and do not print by themselves. `$print(expression)` appends
+the expression's rendered value to the current output line without adding a
+separator or newline. Calls made during one stage invocation (including a loop
+iteration) form one line; use `$print(" ")` to add a space between values.
+Color functions reset the terminal color after their value. For example, this
+prints the size in red when it exceeds 1000 and green otherwise, followed by a
+space and the filename:
+
+```kum
+@4 > 1000 -> { $print($red(@4)) } -> { $print($green(@4)) }; $print(" "); $print(@8)
+```
+
+`$len`, `$upper`, and `$lower` require strings; they do not implicitly convert
+numbers or booleans. Passing `Null` to them propagates `Null`; passing another
+unsupported value produces a type mismatch. Color functions render printable
+values using the same display format as `$print`. Unknown function names and
+calls with the wrong number of arguments are syntax errors.
 
 ## Command-line usage
 
@@ -145,6 +180,11 @@ let result = run_script("@1 > 400 ?-> { $print @0 }", "Ada 320\nLin 510")?;
 assert_eq!(result.output, vec!["Lin"]);
 ```
 
+Blank or whitespace-only input lines are skipped. With a custom delimiter,
+adjacent or trailing delimiters represent empty fields (for example, `a,,b,`
+has four fields). Accessing an undefined variable or a missing column evaluates
+to `Null`; printing that value emits an empty string.
+
 Expression precedence from highest to lowest is unary (`!`, `-`, `+`),
 multiplication/division/modulo, addition/subtraction, ordered comparisons and
 containment, equality, `&&`, then `||`. Parentheses override precedence.
@@ -194,4 +234,4 @@ unclosed blocks point to their opening brace.
 - [x] Statement parser (if/not-if/else)
 - [x] Expression parser (operators, precedence)
 - [x] Evaluator (expressions, assignments, conditionals, and `$print`)
-- [ ] Additional built-in functions
+- [ ] Function calls and built-ins (see planned contract above)

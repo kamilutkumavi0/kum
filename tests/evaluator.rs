@@ -18,6 +18,22 @@ fn parses_whitespace_rows_and_quoted_fields() {
 }
 
 #[test]
+fn skips_empty_rows_and_preserves_empty_delimited_fields() {
+    let whitespace_table = parse_input("\nAda 320\n   \nLin 510\n").expect("input is valid");
+    assert_eq!(
+        whitespace_table.rows,
+        vec![vec!["Ada", "320"], vec!["Lin", "510"]]
+    );
+
+    let delimited_table =
+        parse_input_with_delimiter("Ada,,320,\n\nLin,510,", ',').expect("input is valid");
+    assert_eq!(
+        delimited_table.rows,
+        vec![vec!["Ada", "", "320", ""], vec!["Lin", "510", ""],]
+    );
+}
+
+#[test]
 fn input_fields_unescape_only_the_matching_quote() {
     let table = parse_input(r#"one "say \"hello\"" 'it\'s fine' "a 'single' quote""#)
         .expect("input is valid");
@@ -95,9 +111,20 @@ fn assignments_and_conditions_accept_escaped_quotes_in_both_quote_styles() {
 }
 
 #[test]
-fn returns_null_for_undefined_variables_or_columns() {
+fn undefined_variables_evaluate_to_null_and_print_as_empty_output() {
     assert_eq!(evaluate("unknown", &[]), Ok(Value::Null));
+
+    let result = run_script("$print unknown", "row").expect("script and input are valid");
+    assert_eq!(result.output, vec![""]);
+}
+
+#[test]
+fn missing_columns_evaluate_to_null_and_print_as_empty_output() {
     assert_eq!(evaluate("#2", &["Ada".to_owned()]), Ok(Value::Null));
+
+    let result = run_script("$print @2; saved = @; $print saved@2", "Ada")
+        .expect("script and input are valid");
+    assert_eq!(result.output, vec!["", ""]);
 }
 
 #[test]
@@ -151,6 +178,14 @@ fn runs_begin_loop_end_stages_with_variables_and_row_fields() {
     let result = run_script(script, input).expect("script is valid");
 
     assert_eq!(result.output, vec!["Mina"]);
+}
+
+#[test]
+fn runs_begin_and_end_once_even_when_the_loop_has_no_rows() {
+    let result = run_script("$print 'begin' ;; $print 'loop' ;; $print 'end'", "")
+        .expect("script and input are valid");
+
+    assert_eq!(result.output, vec!["begin", "end"]);
 }
 
 #[test]

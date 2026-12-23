@@ -1,7 +1,7 @@
 /// An input table. Each non-empty line is one row.
 ///
 /// Single- or double-quoted fields may contain whitespace; quotes are removed
-/// from the stored field values.
+/// from the stored field values. A backslash escapes the matching quote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputTable {
     pub rows: Vec<Vec<String>>,
@@ -51,14 +51,13 @@ fn parse_row(
     let mut quote = None;
     let mut has_field = false;
     let mut quoted_field = false;
-    let mut characters = line.chars().peekable();
-
-    while let Some(character) = characters.next() {
+    for (index, character) in line.char_indices() {
         if let Some(quote_character) = quote {
-            if character == quote_character {
+            if character == quote_character && !crate::quoting::is_escaped_at(line, index) {
                 quote = None;
-            } else if character == '\\' && characters.peek() == Some(&quote_character) {
-                field.push(characters.next().expect("peeked character exists"));
+            } else if character == quote_character {
+                field.pop();
+                field.push(character);
             } else {
                 field.push(character);
             }

@@ -1,3 +1,5 @@
+use crate::quoting::is_escaped_at;
+
 /// Splits a section into statements on semicolons outside strings and braces.
 ///
 /// Empty statements are omitted and surrounding whitespace is trimmed.
@@ -7,10 +9,10 @@ pub fn line_parser(section: &str) -> Vec<String> {
     let mut quote = None;
     let mut brace_depth = 0usize;
 
-    for character in section.chars() {
+    for (index, character) in section.char_indices() {
         if let Some(quote_character) = quote {
             current.push(character);
-            if character == quote_character {
+            if character == quote_character && !is_escaped_at(section, index) {
                 quote = None;
             }
             continue;

@@ -3,6 +3,7 @@
 pub mod evaluator;
 pub mod input;
 pub mod parser;
+mod quoting;
 
 pub use evaluator::{
     EvaluationError, ExecutionResult, Value, evaluate, run_script, run_script_with_delimiter,

@@ -1,4 +1,5 @@
 use super::line_parser;
+use crate::quoting::is_escaped_at;
 
 /// The optional begin and end stages and the required loop stage of a script.
 ///
@@ -54,14 +55,16 @@ fn split_stages(source: &str) -> Vec<String> {
     let mut current = String::new();
     let mut quote = None;
     let mut characters = source.chars().peekable();
+    let mut index = 0;
 
     while let Some(character) = characters.next() {
         current.push(character);
 
         if let Some(quote_character) = quote {
-            if character == quote_character {
+            if character == quote_character && !is_escaped_at(source, index) {
                 quote = None;
             }
+            index += character.len_utf8();
             continue;
         }
 
@@ -71,7 +74,10 @@ fn split_stages(source: &str) -> Vec<String> {
             current.pop();
             parts.push(std::mem::take(&mut current));
             characters.next();
+            index += character.len_utf8() * 2;
+            continue;
         }
+        index += character.len_utf8();
     }
 
     parts.push(current);

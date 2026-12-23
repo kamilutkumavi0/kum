@@ -18,6 +18,22 @@ fn parses_whitespace_rows_and_quoted_fields() {
 }
 
 #[test]
+fn input_fields_unescape_only_the_matching_quote() {
+    let table = parse_input(r#"one "say \"hello\"" 'it\'s fine' "a 'single' quote""#)
+        .expect("input is valid");
+
+    assert_eq!(
+        table.rows,
+        vec![vec![
+            "one",
+            "say \"hello\"",
+            "it's fine",
+            "a 'single' quote"
+        ]]
+    );
+}
+
+#[test]
 fn reports_unterminated_input_fields_with_line_number() {
     assert_eq!(
         parse_input("Ada 320\nLin 'unfinished"),
@@ -50,6 +66,32 @@ fn evaluates_arithmetic_comparison_logic_and_containment() {
         evaluate("#0 >= 400 && #0 < 600", &["510".to_owned()]),
         Ok(Value::Boolean(true))
     );
+}
+
+#[test]
+fn containment_matches_numeric_input_as_text_without_changing_its_number_type() {
+    let result = run_script(
+        "#0 ~ '132' ?-> { $print #0 }; #0 ~ '.txt' ?-> { $print #0 }",
+        "132\nutku.txt",
+    )
+    .expect("script and input are valid");
+
+    assert_eq!(result.output, vec!["132", "utku.txt"]);
+    assert_eq!(
+        evaluate("#0 > 100", &["132".to_owned()]),
+        Ok(Value::Boolean(true))
+    );
+}
+
+#[test]
+fn assignments_and_conditions_accept_escaped_quotes_in_both_quote_styles() {
+    let result = run_script(
+        r#"message = "a=b; ;; \"quote\" and 'other'" ;; message == "a=b; ;; \"quote\" and 'other'" ?-> { $print 'it\'s; still ;; text' }"#,
+        "row",
+    )
+    .expect("script is valid");
+
+    assert_eq!(result.output, vec!["it's; still ;; text"]);
 }
 
 #[test]

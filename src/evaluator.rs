@@ -52,6 +52,25 @@ pub enum EvaluationError {
     UnsupportedCommand(String),
 }
 
+impl std::fmt::Display for EvaluationError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Parse(error) => write!(formatter, "expression error: {error}"),
+            Self::Input(error) => write!(formatter, "input error: {error}"),
+            Self::Statement(error) => write!(formatter, "statement error: {error}"),
+            Self::TypeMismatch => formatter.write_str("type mismatch"),
+            Self::DivisionByZero => formatter.write_str("division by zero"),
+            Self::ModuloByZero => formatter.write_str("modulo by zero"),
+            Self::InvalidAssignment => formatter.write_str("invalid assignment target"),
+            Self::UnsupportedCommand(command) => {
+                write!(formatter, "unsupported command: {command}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for EvaluationError {}
+
 /// The output captured from a script's `$print` calls.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExecutionResult {

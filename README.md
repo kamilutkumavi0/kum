@@ -4,7 +4,8 @@ A line-based, awk-inspired small scripting language. It aims to provide readable
 syntax for looping over table/row data, conditional statements, and simple
 arithmetic.
 
-> Status: In development. Parser layers are being added incrementally.
+> Status: In development. The parser and evaluator support the features listed
+> below; see the roadmap for functionality still planned.
 
 ## Planned Features
 
@@ -13,7 +14,7 @@ arithmetic.
 - Conditional statements (`?->`, `!->`) and `{ ... }` blocks
 - Arithmetic, comparison, logical, and text operators
 - Column access via `@0`, `@1`, ..., row reference via `@`
-- `$`-prefixed function calls (`$print`, ...)
+- `$print` command
 - Silent empty return on undefined values (script-language behavior)
 
 ### Column Access
@@ -57,10 +58,10 @@ same behavior. A backslash escapes the matching quote, and the backslash is
 removed; the other quote style, operators, `;;`, `;`, `#`, and `@` are treated
 as raw data inside a string.
 
-### Functions
-Called with a `$` prefix: `$print @0`. Use `@n` to access field `n` of the
-current row, or assign `@` to a variable to keep the whole row for later access
-with `variable@n`.
+### Commands
+`$print expression` is the only implemented command. Use `@n` to access field
+`n` of the current row, or assign `@` to a variable to keep the whole row for
+later access with `variable@n`.
 
 ## Command-line usage
 
@@ -161,8 +162,8 @@ let statement = statement_parser("@1 > 400 ?-> { $print @0 } -> { $print 'other'
 assert_eq!(statement.kind, StatementKind::If);
 ```
 
-`?->` runs the first block when the condition is true, while `!->` runs it
-when the condition is false. Use `condition ?-> { ... } !-> { ... }` for
+`?->` and `->` run the first block when the condition is true, while `!->` runs
+it when the condition is false. Use `condition ?-> { ... } !-> { ... }` for
 true/false branches; `->` is also accepted as an alias for the false branch.
 The parser preserves the condition expression as text and splits each process
 block into statements.
@@ -170,12 +171,21 @@ block into statements.
 `Sections` has public `begin`, `loop_`, and `end` fields. `None` means an
 optional stage does not exist; `Some(vec![])` means it exists but is empty.
 
+## Errors
+
+Script syntax errors identify the character position in the affected
+expression or statement, rather than reporting a misleading line number for
+this one-line language. Positions are one-based and relative to the affected
+expression or statement. Unterminated strings point to their opening quote;
+unclosed blocks point to their opening brace.
+
 ## Design Decisions
 
-- **Single string-protection rule**: inside `'...'`, no operator is special.
+- **String protection**: single- and double-quoted strings are supported; only
+  the matching quote can be escaped with a backslash.
 - **Undefined behavior**: undefined values do not error; they silently return empty/Null.
 - **`!->` = not-if**; `!?->` is not supported.
-- **`$` prefix** separates functions from variables.
+- **`$` prefix** separates commands from variables.
 
 ## Roadmap
 
@@ -184,4 +194,4 @@ optional stage does not exist; `Some(vec![])` means it exists but is empty.
 - [x] Statement parser (if/not-if/else)
 - [x] Expression parser (operators, precedence)
 - [x] Evaluator (expressions, assignments, conditionals, and `$print`)
-- [ ] Functions ($print, ...)
+- [ ] Additional built-in functions

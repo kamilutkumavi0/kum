@@ -210,3 +210,31 @@ fn cli_accepts_script_as_a_positional_argument() {
     assert!(output.status.success());
     assert_eq!(output.stdout, b"Lin\n");
 }
+
+#[test]
+fn cli_reports_readable_script_errors_with_character_positions() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kum"))
+        .arg(r#"ready ?-> { $print "unfinished }"#)
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("CLI starts");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(b"row\n")
+        .expect("stdin is written");
+
+    let output = child.wait_with_output().expect("CLI completes");
+    assert!(!output.status.success());
+    assert_eq!(
+        String::from_utf8(output.stderr).expect("stderr is UTF-8"),
+        "kum: statement error: unterminated string starting at character 20\n"
+    );
+}

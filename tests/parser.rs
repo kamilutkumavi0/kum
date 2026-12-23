@@ -151,7 +151,7 @@ fn rejects_malformed_expressions() {
     );
     assert_eq!(
         expression_parser("'unterminated"),
-        Err(ExpressionParseError::UnterminatedString)
+        Err(ExpressionParseError::UnterminatedString { position: 1 })
     );
     assert_eq!(
         expression_parser("1 +"),
@@ -163,7 +163,10 @@ fn rejects_malformed_expressions() {
     );
     assert_eq!(
         expression_parser("1 = 2"),
-        Err(ExpressionParseError::UnexpectedCharacter('='))
+        Err(ExpressionParseError::UnexpectedCharacter {
+            character: '=',
+            position: 3,
+        })
     );
 }
 
@@ -407,11 +410,11 @@ fn conditional_and_block_scanners_respect_escaped_quotes() {
 fn reports_malformed_conditionals() {
     assert_eq!(
         statement_parser("ready ?-> { work"),
-        Err(StatementParseError::UnclosedBlock)
+        Err(StatementParseError::UnclosedBlock { position: 11 })
     );
     assert_eq!(
         statement_parser("ready ?-> { work } trailing"),
-        Err(StatementParseError::UnexpectedTrailingInput)
+        Err(StatementParseError::UnexpectedTrailingInput { position: 20 })
     );
     assert_eq!(
         statement_parser("?-> { work }"),
@@ -420,5 +423,24 @@ fn reports_malformed_conditionals() {
     assert_eq!(
         statement_parser("ready !?-> { work }"),
         Err(StatementParseError::MissingConditionalOperator)
+    );
+}
+
+#[test]
+fn reports_unterminated_strings_and_blocks_at_character_positions() {
+    assert_eq!(
+        statement_parser(r#"ready ?-> { $print "unfinished }"#),
+        Err(StatementParseError::UnterminatedString { position: 20 })
+    );
+    assert_eq!(
+        expression_parser("'ğ' = 1"),
+        Err(ExpressionParseError::UnexpectedCharacter {
+            character: '=',
+            position: 5,
+        })
+    );
+    assert_eq!(
+        StatementParseError::UnclosedBlock { position: 12 }.to_string(),
+        "unclosed block starting at character 12"
     );
 }

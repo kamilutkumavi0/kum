@@ -27,10 +27,43 @@ pub struct Statement {
 pub enum StatementParseError {
     MissingConditionalOperator,
     EmptyCondition,
-    ExpectedBlock,
-    UnclosedBlock,
-    UnexpectedTrailingInput,
+    ExpectedBlock { position: usize },
+    UnterminatedString { position: usize },
+    UnclosedBlock { position: usize },
+    UnexpectedTrailingInput { position: usize },
 }
+
+impl std::fmt::Display for StatementParseError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MissingConditionalOperator => formatter.write_str("missing conditional operator"),
+            Self::EmptyCondition => formatter.write_str("conditional has an empty condition"),
+            Self::ExpectedBlock { position } => {
+                write!(
+                    formatter,
+                    "expected a block starting at character {position}"
+                )
+            }
+            Self::UnterminatedString { position } => {
+                write!(
+                    formatter,
+                    "unterminated string starting at character {position}"
+                )
+            }
+            Self::UnclosedBlock { position } => {
+                write!(formatter, "unclosed block starting at character {position}")
+            }
+            Self::UnexpectedTrailingInput { position } => {
+                write!(
+                    formatter,
+                    "unexpected trailing input at character {position}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for StatementParseError {}
 
 /// Parses one conditional statement.
 ///
@@ -40,8 +73,9 @@ pub enum StatementParseError {
 /// false. An optional `!->` or `->` block after a true conditional is the
 /// false branch. Expressions are preserved as text.
 pub fn statement_parser(source: &str) -> Result<Statement, StatementParseError> {
-    let (operator_index, operator_len, kind) =
-        find_conditional_operator(source).ok_or(StatementParseError::MissingConditionalOperator)?;
+    let Some((operator_index, operator_len, kind)) = find_conditional_operator(source)? else {
+        return Err(StatementParseError::MissingConditionalOperator);
+    };
     let condition = source[..operator_index].trim();
     if condition.is_empty() {
         return Err(StatementParseError::EmptyCondition);
@@ -63,7 +97,9 @@ pub fn statement_parser(source: &str) -> Result<Statement, StatementParseError> 
 
     skip_whitespace(source, &mut cursor);
     if cursor != source.len() {
-        return Err(StatementParseError::UnexpectedTrailingInput);
+        return Err(StatementParseError::UnexpectedTrailingInput {
+            position: character_position(source, cursor),
+        });
     }
 
     Ok(Statement {
@@ -74,21 +110,26 @@ pub fn statement_parser(source: &str) -> Result<Statement, StatementParseError> 
     })
 }
 
-fn find_conditional_operator(source: &str) -> Option<(usize, usize, StatementKind)> {
+fn find_conditional_operator(
+    source: &str,
+) -> Result<Option<(usize, usize, StatementKind)>, StatementParseError> {
     let bytes = source.as_bytes();
     let mut index = 0;
     let mut quote = None;
+    let mut quote_start = None;
 
     while index < bytes.len() {
         if let Some(quote_character) = quote {
             if bytes[index] == quote_character && !is_escaped_at(source, index) {
                 quote = None;
+                quote_start = None;
             }
             index += 1;
             continue;
         }
         if bytes[index] == b'\'' || bytes[index] == b'"' {
             quote = Some(bytes[index]);
+            quote_start = Some(index);
             index += 1;
             continue;
         }
@@ -97,36 +138,51 @@ fn find_conditional_operator(source: &str) -> Option<(usize, usize, StatementKin
             continue;
         }
         if bytes[index..].starts_with(b"!->") {
-            return Some((index, 3, StatementKind::NotIf));
+            return Ok(Some((index, 3, StatementKind::NotIf)));
         }
         if bytes[index..].starts_with(b"?->") {
-            return Some((index, 3, StatementKind::If));
+            return Ok(Some((index, 3, StatementKind::If)));
         }
         if bytes[index..].starts_with(b"->") {
-            return Some((index, 2, StatementKind::If));
+            return Ok(Some((index, 2, StatementKind::If)));
         }
         index += 1;
     }
 
-    None
+    if let Some(quote_start) = quote_start {
+        return Err(StatementParseError::UnterminatedString {
+            position: character_position(source, quote_start),
+        });
+    }
+    Ok(None)
 }
 
 fn parse_block(source: &str, cursor: &mut usize) -> Result<Vec<String>, StatementParseError> {
     skip_whitespace(source, cursor);
     if !source[*cursor..].starts_with('{') {
-        return Err(StatementParseError::ExpectedBlock);
+        return Err(StatementParseError::ExpectedBlock {
+            position: character_position(source, *cursor),
+        });
     }
 
+    let opening_position = character_position(source, *cursor);
     let block_start = *cursor + 1;
     let mut depth = 1usize;
     let mut quote = None;
+    let mut quote_start = None;
     let mut index = block_start;
     let bytes = source.as_bytes();
 
     while index < bytes.len() {
         match bytes[index] {
-            b'\'' | b'"' if quote.is_none() => quote = Some(bytes[index]),
-            character if quote == Some(character) && !is_escaped_at(source, index) => quote = None,
+            b'\'' | b'"' if quote.is_none() => {
+                quote = Some(bytes[index]);
+                quote_start = Some(index);
+            }
+            character if quote == Some(character) && !is_escaped_at(source, index) => {
+                quote = None;
+                quote_start = None;
+            }
             b'{' if quote.is_none() => depth += 1,
             b'}' if quote.is_none() => {
                 depth -= 1;
@@ -141,7 +197,18 @@ fn parse_block(source: &str, cursor: &mut usize) -> Result<Vec<String>, Statemen
         index += 1;
     }
 
-    Err(StatementParseError::UnclosedBlock)
+    if let Some(quote_start) = quote_start {
+        return Err(StatementParseError::UnterminatedString {
+            position: character_position(source, quote_start),
+        });
+    }
+    Err(StatementParseError::UnclosedBlock {
+        position: opening_position,
+    })
+}
+
+fn character_position(source: &str, byte_index: usize) -> usize {
+    source[..byte_index].chars().count() + 1
 }
 
 fn skip_whitespace(source: &str, cursor: &mut usize) {

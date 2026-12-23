@@ -49,7 +49,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some(delimiter) => run_script_with_delimiter(script, &input, delimiter),
         None => run_script(script, &input),
     }
-    .map_err(|error| io::Error::other(format!("{error:?}")))?;
+    .map_err(io::Error::other)?;
     for line in result.output {
         println!("{line}");
     }

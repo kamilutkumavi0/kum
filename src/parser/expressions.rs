@@ -58,12 +58,38 @@ pub enum BinaryOperator {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExpressionParseError {
     EmptyExpression,
-    UnterminatedString,
-    UnexpectedCharacter(char),
+    UnterminatedString { position: usize },
+    UnexpectedCharacter { character: char, position: usize },
     ExpectedExpression,
     UnclosedParenthesis,
     UnexpectedTrailingInput,
 }
+
+impl std::fmt::Display for ExpressionParseError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::EmptyExpression => formatter.write_str("expected an expression"),
+            Self::UnterminatedString { position } => {
+                write!(
+                    formatter,
+                    "unterminated string starting at character {position}"
+                )
+            }
+            Self::UnexpectedCharacter {
+                character,
+                position,
+            } => write!(
+                formatter,
+                "unexpected character {character:?} at character {position}"
+            ),
+            Self::ExpectedExpression => formatter.write_str("expected an expression"),
+            Self::UnclosedParenthesis => formatter.write_str("unclosed parenthesis"),
+            Self::UnexpectedTrailingInput => formatter.write_str("unexpected trailing input"),
+        }
+    }
+}
+
+impl std::error::Error for ExpressionParseError {}
 
 /// Parses an expression into an abstract syntax tree.
 ///
@@ -136,6 +162,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
 
         if character == '\'' || character == '"' {
             let quote = character;
+            let quote_position = character_position(source, cursor);
             cursor += 1;
             let mut string = String::new();
             let mut closed = false;
@@ -159,7 +186,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
                 cursor += character.len_utf8();
             }
             if !closed {
-                return Err(ExpressionParseError::UnterminatedString);
+                return Err(ExpressionParseError::UnterminatedString {
+                    position: quote_position,
+                });
             }
             tokens.push(Token::String(string));
             continue;
@@ -181,7 +210,10 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
                 cursor += 1;
             }
             '=' | '&' | '|' | '!' | '>' | '<' | '~' | '+' | '-' | '*' | '/' | '%' => {
-                return Err(ExpressionParseError::UnexpectedCharacter(character));
+                return Err(ExpressionParseError::UnexpectedCharacter {
+                    character,
+                    position: character_position(source, cursor),
+                });
             }
             _ => {
                 let atom_start = cursor;
@@ -221,6 +253,10 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
     }
 
     Ok(tokens)
+}
+
+fn character_position(source: &str, byte_index: usize) -> usize {
+    source[..byte_index].chars().count() + 1
 }
 
 fn match_operator(source: &str) -> Option<(Operator, usize)> {

@@ -13,6 +13,21 @@ pub enum InputParseError {
     UnterminatedQuote { line: usize },
 }
 
+impl std::fmt::Display for InputParseError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnterminatedQuote { line } => {
+                write!(
+                    formatter,
+                    "unterminated quoted input field on input line {line}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for InputParseError {}
+
 /// Parses rows from lines of whitespace-separated fields.
 pub fn parse_input(source: &str) -> Result<InputTable, InputParseError> {
     parse_input_with_optional_delimiter(source, None)

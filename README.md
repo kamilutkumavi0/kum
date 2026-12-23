@@ -183,7 +183,8 @@ assert_eq!(result.output, vec!["Lin"]);
 Blank or whitespace-only input lines are skipped. With a custom delimiter,
 adjacent or trailing delimiters represent empty fields (for example, `a,,b,`
 has four fields). Accessing an undefined variable or a missing column evaluates
-to `Null`; printing that value emits an empty string.
+to `Null`; printing that value emits an empty string, and ordered comparisons
+with `Null` evaluate to false.
 
 Expression precedence from highest to lowest is unary (`!`, `-`, `+`),
 multiplication/division/modulo, addition/subtraction, ordered comparisons and

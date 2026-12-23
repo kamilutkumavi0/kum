@@ -333,6 +333,16 @@ fn evaluate_binary(
 ) -> Result<Value, EvaluationError> {
     use BinaryOperator as Op;
     match (operator, left, right) {
+        (
+            Op::GreaterThan | Op::GreaterThanOrEqual | Op::LessThan | Op::LessThanOrEqual,
+            Value::Null,
+            _,
+        )
+        | (
+            Op::GreaterThan | Op::GreaterThanOrEqual | Op::LessThan | Op::LessThanOrEqual,
+            _,
+            Value::Null,
+        ) => Ok(Value::Boolean(false)),
         (Op::Add, Value::Number(left), Value::Number(right)) => Ok(Value::Number(left + right)),
         (Op::Subtract, Value::Number(left), Value::Number(right)) => {
             Ok(Value::Number(left - right))

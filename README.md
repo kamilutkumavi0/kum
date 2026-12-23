@@ -67,10 +67,9 @@ as raw data inside a string.
 `n` of the current row, or assign `@` to a variable to keep the whole row for
 later access with `variable@n`.
 
-### Planned Function Calls
+### Function Calls
 Function calls use parentheses and can be nested, so their returned values can
-be composed inside other calls. These functions are planned, not implemented
-yet:
+be composed inside other calls:
 
 | Function | Argument | Result |
 |----------|----------|--------|
@@ -79,14 +78,18 @@ yet:
 | `$lower(text)` | One string | String converted using Unicode default lowercase mapping |
 | `$red(value)` | One printable value | Value rendered in red using ANSI terminal codes |
 | `$green(value)` | One printable value | Value rendered in green using ANSI terminal codes |
+| `$blue(value)`, `$yellow(value)`, `$magenta(value)`, `$cyan(value)`, `$white(value)`, `$black(value)` | One printable value | Value rendered in the named ANSI foreground color |
+| `$bold(value)`, `$dim(value)`, `$italic(value)`, `$underline(value)` | One printable value | Value rendered with the named ANSI text style |
 
-Calls return values and do not print by themselves. `$print(expression)` appends
-the expression's rendered value to the current output line without adding a
-separator or newline. Calls made during one stage invocation (including a loop
-iteration) form one line; use `$print(" ")` to add a space between values.
-Color functions reset the terminal color after their value. For example, this
-prints the size in red when it exceeds 1000 and green otherwise, followed by a
-space and the filename:
+Calls return values and do not print by themselves. `$print expression` or
+`$print(expression)` appends the expression's rendered value to the current
+output line without adding a separator or newline. Calls made during one stage
+invocation (including a loop iteration) form one line; use `$print(" ")` to add
+a space between values.
+Color and style functions reset their ANSI formatting after the value. They can
+be nested, for example `$red($bold("warning"))`. For example, this prints the
+size in red when it exceeds 1000 and green otherwise, followed by a space and
+the filename:
 
 ```kum
 @4 > 1000 -> { $print($red(@4)) } -> { $print($green(@4)) }; $print(" "); $print(@8)
@@ -94,9 +97,9 @@ space and the filename:
 
 `$len`, `$upper`, and `$lower` require strings; they do not implicitly convert
 numbers or booleans. Passing `Null` to them propagates `Null`; passing another
-unsupported value produces a type mismatch. Color functions render printable
-values using the same display format as `$print`. Unknown function names and
-calls with the wrong number of arguments are syntax errors.
+unsupported value produces a type mismatch. Color and style functions render
+printable values using the same display format as `$print`. Unknown function
+names and calls with the wrong number of arguments are syntax errors.
 
 ## Command-line usage
 
@@ -235,4 +238,4 @@ unclosed blocks point to their opening brace.
 - [x] Statement parser (if/not-if/else)
 - [x] Expression parser (operators, precedence)
 - [x] Evaluator (expressions, assignments, conditionals, and `$print`)
-- [ ] Function calls and built-ins (see planned contract above)
+- [x] Function calls and built-ins

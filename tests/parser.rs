@@ -41,6 +41,27 @@ fn parses_expressions_with_operator_precedence() {
 }
 
 #[test]
+fn parses_nested_function_calls_and_parenthesized_arguments() {
+    assert_eq!(
+        expression_parser("$red($bold('warning'))"),
+        Ok(Expression::Call {
+            function: "$red".to_owned(),
+            arguments: vec![Expression::Call {
+                function: "$bold".to_owned(),
+                arguments: vec![Expression::String("warning".to_owned())],
+            }],
+        })
+    );
+    assert_eq!(
+        expression_parser("$len(('kum'))"),
+        Ok(Expression::Call {
+            function: "$len".to_owned(),
+            arguments: vec![Expression::String("kum".to_owned())],
+        })
+    );
+}
+
+#[test]
 fn parses_each_supported_binary_operator() {
     for (source, operator) in [
         ("a + b", BinaryOperator::Add),
@@ -166,6 +187,26 @@ fn rejects_malformed_expressions() {
         Err(ExpressionParseError::UnexpectedCharacter {
             character: '=',
             position: 3,
+        })
+    );
+    assert_eq!(
+        expression_parser("$unknown('value')"),
+        Err(ExpressionParseError::UnknownFunction("$unknown".to_owned()))
+    );
+    assert_eq!(
+        expression_parser("$red()"),
+        Err(ExpressionParseError::InvalidFunctionArity {
+            function: "$red".to_owned(),
+            expected: 1,
+            actual: 0,
+        })
+    );
+    assert_eq!(
+        expression_parser("$red('one', 'two')"),
+        Err(ExpressionParseError::InvalidFunctionArity {
+            function: "$red".to_owned(),
+            expected: 1,
+            actual: 2,
         })
     );
 }

@@ -1,3 +1,5 @@
+use crate::quoting::is_escaped_at;
+
 /// A parsed expression. Binary operators are grouped according to the
 /// language's precedence rules, with operators at the same level grouping
 /// from left to right.
@@ -135,19 +137,31 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
         if character == '\'' || character == '"' {
             let quote = character;
             cursor += 1;
-            let string_start = cursor;
-            while cursor < source.len() && !source[cursor..].starts_with(quote) {
+            let mut string = String::new();
+            let mut closed = false;
+            while cursor < source.len() {
                 let character = source[cursor..]
                     .chars()
                     .next()
                     .expect("cursor is within the source");
+                if character == quote {
+                    if is_escaped_at(source, cursor) {
+                        string.pop();
+                        string.push(character);
+                        cursor += character.len_utf8();
+                        continue;
+                    }
+                    closed = true;
+                    cursor += character.len_utf8();
+                    break;
+                }
+                string.push(character);
                 cursor += character.len_utf8();
             }
-            if cursor == source.len() {
+            if !closed {
                 return Err(ExpressionParseError::UnterminatedString);
             }
-            tokens.push(Token::String(source[string_start..cursor].to_owned()));
-            cursor += 1;
+            tokens.push(Token::String(string));
             continue;
         }
 

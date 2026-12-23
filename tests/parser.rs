@@ -132,6 +132,18 @@ fn parses_expression_operands_unary_ops_and_parentheses() {
 }
 
 #[test]
+fn parses_escaped_quotes_and_syntax_characters_inside_both_string_quotes() {
+    assert_eq!(
+        expression_parser(r#""a; ;; >= + && !~ \"x\"" == 'a; ;; >= + && !~ \'x\''"#),
+        Ok(Expression::Binary {
+            operator: BinaryOperator::Equal,
+            left: Box::new(Expression::String(r#"a; ;; >= + && !~ "x""#.to_owned())),
+            right: Box::new(Expression::String("a; ;; >= + && !~ 'x'".to_owned())),
+        })
+    );
+}
+
+#[test]
 fn rejects_malformed_expressions() {
     assert_eq!(
         expression_parser(""),
@@ -198,6 +210,22 @@ fn preserves_stage_separators_inside_strings() {
     let sections = section_parser(r#"$print "a;;b" ;; $print "c;;d""#);
     assert_eq!(sections.loop_, vec![r#"$print "a;;b""#.to_owned()]);
     assert_eq!(sections.end, Some(vec![r#"$print "c;;d""#.to_owned()]));
+}
+
+#[test]
+fn ignores_stage_and_line_separators_after_escaped_quotes() {
+    let source = r#"$print "a; \" ;; b"; $print 'c; \' ;; d' ;; $print "end""#;
+    assert_eq!(
+        section_parser(source),
+        Sections {
+            begin: None,
+            loop_: vec![
+                r#"$print "a; \" ;; b""#.to_owned(),
+                r#"$print 'c; \' ;; d'"#.to_owned()
+            ],
+            end: Some(vec![r#"$print "end""#.to_owned()]),
+        }
+    );
 }
 
 #[test]
@@ -353,6 +381,23 @@ fn ignores_conditional_tokens_inside_strings() {
             kind: StatementKind::If,
             condition: r#"message = "?->""#.to_owned(),
             then_branch: vec![r#"$print "->""#.to_owned()],
+            else_branch: None,
+        })
+    );
+}
+
+#[test]
+fn conditional_and_block_scanners_respect_escaped_quotes() {
+    assert_eq!(
+        statement_parser(
+            r#"message = "arrow ?-> and quote \";\""; message == "arrow ?-> and quote \";\"" ?-> { $print "inside; and ;; \"quoted\"" }"#
+        ),
+        Ok(Statement {
+            kind: StatementKind::If,
+            condition:
+                r#"message = "arrow ?-> and quote \";\""; message == "arrow ?-> and quote \";\"""#
+                    .to_owned(),
+            then_branch: vec![r#"$print "inside; and ;; \"quoted\"""#.to_owned()],
             else_branch: None,
         })
     );

@@ -6,6 +6,7 @@ use crate::{
         BinaryOperator, Expression, ExpressionParseError, StatementKind, StatementParseError,
         UnaryOperator, expression_parser, section_parser, statement_parser,
     },
+    quoting::is_escaped_at,
 };
 
 /// A runtime value produced by expression evaluation.
@@ -189,14 +190,21 @@ impl Interpreter {
 fn assignment_index(source: &str) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut cursor = 0;
-    let mut in_string = false;
+    let mut quote = None;
     while cursor < bytes.len() {
-        if bytes[cursor] == b'\'' {
-            in_string = !in_string;
+        if let Some(quote_character) = quote {
+            if bytes[cursor] == quote_character && !is_escaped_at(source, cursor) {
+                quote = None;
+            }
             cursor += 1;
             continue;
         }
-        if !in_string
+        if bytes[cursor] == b'\'' || bytes[cursor] == b'"' {
+            quote = Some(bytes[cursor]);
+            cursor += 1;
+            continue;
+        }
+        if quote.is_none()
             && bytes[cursor] == b'='
             && bytes.get(cursor.wrapping_sub(1)) != Some(&b'=')
             && bytes.get(cursor + 1) != Some(&b'=')
@@ -331,13 +339,25 @@ fn evaluate_binary(
         }
         (Op::Equal, left, right) => Ok(Value::Boolean(left == right)),
         (Op::NotEqual, left, right) => Ok(Value::Boolean(left != right)),
-        (Op::Contains, Value::String(left), Value::String(right)) => {
-            Ok(Value::Boolean(left.contains(&right)))
-        }
-        (Op::DoesNotContain, Value::String(left), Value::String(right)) => {
-            Ok(Value::Boolean(!left.contains(&right)))
-        }
+        (Op::Contains, left, right) => compare_containment(left, right, false),
+        (Op::DoesNotContain, left, right) => compare_containment(left, right, true),
         _ => Err(EvaluationError::TypeMismatch),
+    }
+}
+
+fn compare_containment(left: Value, right: Value, negate: bool) -> Result<Value, EvaluationError> {
+    let (Some(left), Some(right)) = (textual_value(left), textual_value(right)) else {
+        return Err(EvaluationError::TypeMismatch);
+    };
+    Ok(Value::Boolean(left.contains(&right) != negate))
+}
+
+fn textual_value(value: Value) -> Option<String> {
+    match value {
+        Value::String(value) => Some(value),
+        Value::Number(value) => Some(value.to_string()),
+        Value::Boolean(value) => Some(value.to_string()),
+        Value::Row(_) | Value::Null => None,
     }
 }
 

@@ -47,13 +47,15 @@ If `;;` appears inside a quoted string, it is not treated as a stage separator.
 | Arithmetic | `+ - / * %` | |
 | Comparison | `> < >= <=` | numeric only |
 | Equality | `== !=` | numeric + textual |
-| Text containment | `~` (contains), `!~` (does not contain) | textual only |
+| Text containment | `~` (contains), `!~` (does not contain) | strings, numbers, and booleans are compared by their text |
 | Logical | `&& \|\| !` | |
 | Conditional | `?->` (if true), `!->` (if false) | `{ ... }` block body |
 
 ### Strings
-Single or double quotes: `'hello'` or `"hello"`. All characters inside a
-string (operators, `;;`, `;`, `#`, `@`) are treated as raw data.
+Single or double quotes: `'hello'` or `"hello"`. Both quote styles have the
+same behavior. A backslash escapes the matching quote, and the backslash is
+removed; the other quote style, operators, `;;`, `;`, `#`, and `@` are treated
+as raw data inside a string.
 
 ### Functions
 Called with a `$` prefix: `$print @0`. Use `@n` to access field `n` of the

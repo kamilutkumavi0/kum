@@ -1,4 +1,5 @@
 use super::line_parser;
+use crate::quoting::is_escaped_at;
 
 /// The direction in which a conditional statement evaluates its first block.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,7 +81,7 @@ fn find_conditional_operator(source: &str) -> Option<(usize, usize, StatementKin
 
     while index < bytes.len() {
         if let Some(quote_character) = quote {
-            if bytes[index] == quote_character {
+            if bytes[index] == quote_character && !is_escaped_at(source, index) {
                 quote = None;
             }
             index += 1;
@@ -125,7 +126,7 @@ fn parse_block(source: &str, cursor: &mut usize) -> Result<Vec<String>, Statemen
     while index < bytes.len() {
         match bytes[index] {
             b'\'' | b'"' if quote.is_none() => quote = Some(bytes[index]),
-            character if quote == Some(character) => quote = None,
+            character if quote == Some(character) && !is_escaped_at(source, index) => quote = None,
             b'{' if quote.is_none() => depth += 1,
             b'}' if quote.is_none() => {
                 depth -= 1;

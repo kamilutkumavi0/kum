@@ -163,6 +163,19 @@ drwxr-xr-x 1 owner group   80 Ara 22 18:54 .",
 }
 
 #[test]
+fn filters_ls_rows_with_missing_size_columns() {
+    let result = run_script(
+        "@4 > 10000 -> { $print @8 }",
+        "total 20\n\
+-rw-r--r-- 1 owner group 12000 Ara 22 18:54 large.bin\n\
+-rw-r--r-- 1 owner group 9000 Ara 22 18:54 small.bin",
+    )
+    .expect("script is valid");
+
+    assert_eq!(result.output, vec!["large.bin"]);
+}
+
+#[test]
 fn runs_a_filter_with_custom_delimiter_and_short_arrow() {
     let result = run_script_with_delimiter("#1 > 100 -> { $print #0 }", "Ada,50\nLin,150", ',')
         .expect("script and input are valid");

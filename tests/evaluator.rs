@@ -162,7 +162,25 @@ fn missing_columns_evaluate_to_null_and_print_as_empty_output() {
 
     let result = run_script("$print @2; saved = @; $print saved@2", "Ada")
         .expect("script and input are valid");
-    assert_eq!(result.output, vec!["", ""]);
+    assert_eq!(result.output, vec![""]);
+}
+
+#[test]
+fn print_calls_concat_within_each_stage_invocation() {
+    let result = run_script(
+        "$print 'begin-' ;; $print 'A'; $print 'B' ;; $print '-end'",
+        "row",
+    )
+    .expect("script is valid");
+
+    assert_eq!(result.output, vec!["begin-", "AB", "-end"]);
+}
+
+#[test]
+fn print_calls_are_separate_per_loop_row() {
+    let result = run_script("$print @0; $print '-'", "Ada\nLin").expect("script is valid");
+
+    assert_eq!(result.output, vec!["Ada-", "Lin-"]);
 }
 
 #[test]
@@ -244,7 +262,7 @@ fn accesses_columns_through_the_current_or_saved_row_reference() {
     let result =
         run_script("saved = @; $print @4; $print saved@1", "a b c d e").expect("script is valid");
 
-    assert_eq!(result.output, vec!["e", "b"]);
+    assert_eq!(result.output, vec!["eb"]);
 }
 
 #[test]

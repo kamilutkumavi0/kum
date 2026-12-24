@@ -114,15 +114,19 @@ fn run_script_with_input_table(
     let mut interpreter = Interpreter {
         variables: HashMap::new(),
         output: Vec::new(),
+        pending_line: None,
     };
     let empty_row = Vec::new();
 
     if let Some(begin) = sections.begin {
+        interpreter.start_output_line();
         for line in &begin {
             interpreter.execute_line(line, &empty_row)?;
         }
+        interpreter.finish_output_line();
     }
     for row in &table.rows {
+        interpreter.start_output_line();
         let values = row
             .iter()
             .map(|field| value_from_input(field))
@@ -130,11 +134,14 @@ fn run_script_with_input_table(
         for line in &sections.loop_ {
             interpreter.execute_line(line, &values)?;
         }
+        interpreter.finish_output_line();
     }
     if let Some(end) = sections.end {
+        interpreter.start_output_line();
         for line in &end {
             interpreter.execute_line(line, &empty_row)?;
         }
+        interpreter.finish_output_line();
     }
 
     Ok(ExecutionResult {
@@ -145,9 +152,21 @@ fn run_script_with_input_table(
 struct Interpreter {
     variables: HashMap<String, Value>,
     output: Vec<String>,
+    pending_line: Option<String>,
 }
 
 impl Interpreter {
+    fn start_output_line(&mut self) {
+        debug_assert!(self.pending_line.is_none());
+        self.pending_line = None;
+    }
+
+    fn finish_output_line(&mut self) {
+        if let Some(line) = self.pending_line.take() {
+            self.output.push(line);
+        }
+    }
+
     fn execute_line(&mut self, line: &str, row: &[Value]) -> Result<(), EvaluationError> {
         match statement_parser(line) {
             Ok(statement) => {
@@ -191,7 +210,9 @@ impl Interpreter {
                 expression
             };
             let value = self.evaluate_source(expression, row)?;
-            self.output.push(value.to_string());
+            self.pending_line
+                .get_or_insert_with(String::new)
+                .push_str(&value.to_string());
             return Ok(());
         }
 

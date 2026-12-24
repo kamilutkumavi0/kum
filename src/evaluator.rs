@@ -180,9 +180,17 @@ impl Interpreter {
 
     fn execute_command(&mut self, line: &str, row: &[Value]) -> Result<(), EvaluationError> {
         if let Some(expression) = line.strip_prefix("$print")
-            && (expression.is_empty() || expression.chars().next().is_some_and(char::is_whitespace))
+            && (expression.is_empty()
+                || expression.chars().next().is_some_and(char::is_whitespace)
+                || expression.starts_with('('))
         {
-            let value = self.evaluate_source(expression.trim(), row)?;
+            let expression = expression.trim();
+            let expression = if expression.starts_with('(') && expression.ends_with(')') {
+                &expression[1..expression.len() - 1]
+            } else {
+                expression
+            };
+            let value = self.evaluate_source(expression, row)?;
             self.output.push(value.to_string());
             return Ok(());
         }
@@ -278,6 +286,13 @@ fn evaluate_tree(
                 _ => Ok(Value::Null),
             }
         }
+        Expression::Call {
+            function,
+            arguments,
+        } => {
+            let argument = evaluate_tree(&arguments[0], row, variables)?;
+            evaluate_function(function, argument)
+        }
         Expression::Row => Ok(Value::Row(row.to_vec())),
         Expression::Unary { operator, operand } => {
             let operand = evaluate_tree(operand, row, variables)?;
@@ -324,6 +339,47 @@ fn evaluate_tree(
             evaluate_binary(*operator, left, right)
         }
     }
+}
+
+fn evaluate_function(function: &str, value: Value) -> Result<Value, EvaluationError> {
+    let value = match function {
+        "$len" => match value {
+            Value::String(text) => Value::Number(text.chars().count() as f64),
+            Value::Null => Value::Null,
+            _ => return Err(EvaluationError::TypeMismatch),
+        },
+        "$upper" => match value {
+            Value::String(text) => Value::String(text.to_uppercase()),
+            Value::Null => Value::Null,
+            _ => return Err(EvaluationError::TypeMismatch),
+        },
+        "$lower" => match value {
+            Value::String(text) => Value::String(text.to_lowercase()),
+            Value::Null => Value::Null,
+            _ => return Err(EvaluationError::TypeMismatch),
+        },
+        "$red" => ansi_value(value, "31", "39"),
+        "$green" => ansi_value(value, "32", "39"),
+        "$yellow" => ansi_value(value, "33", "39"),
+        "$blue" => ansi_value(value, "34", "39"),
+        "$magenta" => ansi_value(value, "35", "39"),
+        "$cyan" => ansi_value(value, "36", "39"),
+        "$white" => ansi_value(value, "37", "39"),
+        "$black" => ansi_value(value, "30", "39"),
+        "$bold" => ansi_value(value, "1", "22"),
+        "$dim" => ansi_value(value, "2", "22"),
+        "$italic" => ansi_value(value, "3", "23"),
+        "$underline" => ansi_value(value, "4", "24"),
+        _ => return Err(EvaluationError::TypeMismatch),
+    };
+    Ok(value)
+}
+
+fn ansi_value(value: Value, start: &str, reset: &str) -> Value {
+    if value == Value::Null {
+        return Value::String(String::new());
+    }
+    Value::String(format!("\x1b[{start}m{value}\x1b[{reset}m"))
 }
 
 fn evaluate_binary(

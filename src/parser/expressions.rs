@@ -14,6 +14,10 @@ pub enum Expression {
         target: Box<Expression>,
         column: usize,
     },
+    Call {
+        function: String,
+        arguments: Vec<Expression>,
+    },
     Row,
     Unary {
         operator: UnaryOperator,
@@ -55,13 +59,25 @@ pub enum BinaryOperator {
 }
 
 /// Errors returned when an expression contains invalid or incomplete syntax.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExpressionParseError {
     EmptyExpression,
-    UnterminatedString { position: usize },
-    UnexpectedCharacter { character: char, position: usize },
+    UnterminatedString {
+        position: usize,
+    },
+    UnexpectedCharacter {
+        character: char,
+        position: usize,
+    },
     ExpectedExpression,
     UnclosedParenthesis,
+    ExpectedFunctionCall,
+    UnknownFunction(String),
+    InvalidFunctionArity {
+        function: String,
+        expected: usize,
+        actual: usize,
+    },
     UnexpectedTrailingInput,
 }
 
@@ -84,6 +100,16 @@ impl std::fmt::Display for ExpressionParseError {
             ),
             Self::ExpectedExpression => formatter.write_str("expected an expression"),
             Self::UnclosedParenthesis => formatter.write_str("unclosed parenthesis"),
+            Self::ExpectedFunctionCall => formatter.write_str("expected function call parentheses"),
+            Self::UnknownFunction(function) => write!(formatter, "unknown function {function}"),
+            Self::InvalidFunctionArity {
+                function,
+                expected,
+                actual,
+            } => write!(
+                formatter,
+                "{function} expects {expected} argument(s), but got {actual}"
+            ),
             Self::UnexpectedTrailingInput => formatter.write_str("unexpected trailing input"),
         }
     }
@@ -124,6 +150,7 @@ enum Token {
     Operator(Operator),
     LeftParenthesis,
     RightParenthesis,
+    Comma,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,6 +228,10 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
         }
 
         match character {
+            ',' => {
+                tokens.push(Token::Comma);
+                cursor += 1;
+            }
             '(' => {
                 tokens.push(Token::LeftParenthesis);
                 cursor += 1;
@@ -226,6 +257,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ExpressionParseError> {
                         || matches!(
                             next,
                             '(' | ')'
+                                | ','
                                 | '\''
                                 | '='
                                 | '&'
@@ -384,6 +416,9 @@ impl Parser {
             Token::Number(number) => Ok(Expression::Number(number)),
             Token::String(string) => Ok(Expression::String(string)),
             Token::Boolean(boolean) => Ok(Expression::Boolean(boolean)),
+            Token::Identifier(identifier) if identifier.starts_with('$') => {
+                self.parse_function_call(identifier)
+            }
             Token::Identifier(identifier) => Ok(Expression::Identifier(identifier)),
             Token::Column(column) => Ok(Expression::Column(column)),
             Token::FieldAccess(target, column) => Ok(Expression::FieldAccess {
@@ -417,7 +452,58 @@ impl Parser {
                 })
             }
             Token::RightParenthesis => Err(ExpressionParseError::ExpectedExpression),
+            Token::Comma => Err(ExpressionParseError::ExpectedExpression),
         }
+    }
+
+    fn parse_function_call(
+        &mut self,
+        function: String,
+    ) -> Result<Expression, ExpressionParseError> {
+        if self.tokens.get(self.cursor) != Some(&Token::LeftParenthesis) {
+            return Err(ExpressionParseError::ExpectedFunctionCall);
+        }
+        self.cursor += 1;
+
+        let mut arguments = Vec::new();
+        if self.tokens.get(self.cursor) != Some(&Token::RightParenthesis) {
+            loop {
+                arguments.push(self.parse_precedence(1)?);
+                match self.tokens.get(self.cursor) {
+                    Some(Token::Comma) => {
+                        self.cursor += 1;
+                        if self.tokens.get(self.cursor) == Some(&Token::RightParenthesis) {
+                            return Err(ExpressionParseError::ExpectedExpression);
+                        }
+                    }
+                    Some(Token::RightParenthesis) => break,
+                    None => return Err(ExpressionParseError::UnclosedParenthesis),
+                    _ => return Err(ExpressionParseError::UnexpectedTrailingInput),
+                }
+            }
+        }
+        if self.tokens.get(self.cursor) != Some(&Token::RightParenthesis) {
+            return Err(ExpressionParseError::UnclosedParenthesis);
+        }
+        self.cursor += 1;
+
+        let expected = match function.as_str() {
+            "$len" | "$upper" | "$lower" | "$red" | "$green" | "$blue" | "$yellow" | "$magenta"
+            | "$cyan" | "$white" | "$black" | "$bold" | "$italic" | "$underline" | "$dim" => 1,
+            _ => return Err(ExpressionParseError::UnknownFunction(function)),
+        };
+        if arguments.len() != expected {
+            return Err(ExpressionParseError::InvalidFunctionArity {
+                function,
+                expected,
+                actual: arguments.len(),
+            });
+        }
+
+        Ok(Expression::Call {
+            function,
+            arguments,
+        })
     }
 }
 

@@ -85,6 +85,44 @@ fn evaluates_arithmetic_comparison_logic_and_containment() {
 }
 
 #[test]
+fn evaluates_nested_string_color_and_style_functions() {
+    assert_eq!(evaluate("$len('é🙂')", &[]), Ok(Value::Number(2.0)));
+    assert_eq!(
+        evaluate("$upper($lower('Kum'))", &[]),
+        Ok(Value::String("KUM".into()))
+    );
+    assert_eq!(
+        evaluate("$red($bold('warning'))", &[]),
+        Ok(Value::String(
+            "\x1b[31m\x1b[1mwarning\x1b[22m\x1b[39m".into()
+        ))
+    );
+    assert_eq!(
+        evaluate("$blue(42)", &[]),
+        Ok(Value::String("\x1b[34m42\x1b[39m".into()))
+    );
+    assert_eq!(
+        run_script("$print($green('ready'))", "row")
+            .expect("script is valid")
+            .output,
+        vec!["\x1b[32mready\x1b[39m"]
+    );
+}
+
+#[test]
+fn string_functions_require_strings_and_propagate_null() {
+    assert_eq!(evaluate("$upper(missing)", &[]), Ok(Value::Null));
+    assert_eq!(
+        evaluate("$len(42)", &[]),
+        Err(EvaluationError::TypeMismatch)
+    );
+    assert_eq!(
+        evaluate("$underline(true)", &[]),
+        Ok(Value::String("\x1b[4mtrue\x1b[24m".into()))
+    );
+}
+
+#[test]
 fn containment_matches_numeric_input_as_text_without_changing_its_number_type() {
     let result = run_script(
         "#0 ~ '132' ?-> { $print #0 }; #0 ~ '.txt' ?-> { $print #0 }",
